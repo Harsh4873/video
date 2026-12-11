@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
+<title>Video · Documentation</title>
+<meta name="description" content="Paste a YouTube link and get it back as an overview, a storyboard, an idea map and checkable claims, each linked to the moment it happens.">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="index,follow">
+<style>
+/* harsh.bet docs kit v1. One self-contained page per app; edit --accent per app. */
+:root{
+  --accent:#d63a30;--accent-ink:var(--accent);
+  --bg:#f7f7f5;--panel:#ffffff;--panel-2:#f1f1ee;--ink:#17181b;--ink-2:#4a4d55;--ink-3:#7a7e88;
+  --line:#e3e3df;--code:#f3f2ee;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
+  --soft:color-mix(in oklab,var(--accent) 12%,transparent);
+  --soft-2:color-mix(in oklab,var(--accent) 22%,transparent);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r:14px;
+}
+@media (prefers-color-scheme:dark){:root{--accent-ink:color-mix(in oklab,var(--accent) 50%,#fff);
+  --bg:#0e0f12;--panel:#16181d;--panel-2:#1c1f25;--ink:#eceef2;--ink-2:#b7bcc6;--ink-3:#868c98;
+  --line:#272b33;--code:#1b1e24;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:hidden}
+a{color:var(--accent-ink);text-underline-offset:2px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;background:var(--panel);padding:8px 12px}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:5;backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);
+  background:color-mix(in oklab,var(--bg) 82%,transparent);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--ink);text-decoration:none;min-width:0}
+.dot{width:22px;height:22px;border-radius:7px;background:var(--accent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);flex:none}
+.brand small{color:var(--ink-3);font-weight:500}
+.bar .sp{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);text-decoration:none;font-size:14px;font-weight:550;white-space:nowrap}
+.btn:hover{border-color:var(--accent-ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent-ink);color:#fff}
+
+/* hero */
+.hero{max-width:1180px;margin:0 auto;padding:44px 20px 8px}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;font:600 12px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent-ink);background:var(--soft);padding:7px 10px;border-radius:999px}
+.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.05;letter-spacing:-.02em;margin:16px 0 10px}
+.hero p.lede{font-size:clamp(17px,2.2vw,20px);color:var(--ink-2);max-width:760px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{font-size:13px;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink-2)}
+
+/* layout */
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 80px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav.toc b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-bottom:8px}
+nav.toc a{display:block;padding:6px 10px;border-left:2px solid var(--line);color:var(--ink-2);text-decoration:none}
+nav.toc a.on{color:var(--ink);border-left-color:var(--accent-ink);background:var(--soft);border-radius:0 8px 8px 0}
+nav.toc details summary{display:none}
+main{min-width:0}
+section{scroll-margin-top:80px;padding-top:8px;margin-bottom:56px}
+h2{font-size:clamp(24px,3.2vw,30px);letter-spacing:-.01em;margin:0 0 6px;display:flex;align-items:center;gap:10px}
+h2 .n{font:600 13px/1 var(--mono);color:var(--accent-ink);background:var(--soft);padding:6px 8px;border-radius:8px}
+h3{font-size:19px;margin:28px 0 8px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+.sub{color:var(--ink-2);margin:0 0 18px}
+p,li{color:var(--ink)}
+ul,ol{padding-left:22px}
+li+li{margin-top:4px}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+
+/* cards */
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 14px;box-shadow:var(--shadow)}
+.card h4{margin:0 0 6px;text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
+.card p{margin:0;color:var(--ink-2);font-size:15px}
+.card .ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--accent-ink);margin-bottom:10px;font-size:18px}
+.stat{font:700 clamp(24px,3vw,30px)/1.1 var(--sans);letter-spacing:-.02em}
+.stat+small{color:var(--ink-3);font-size:13px}
+
+/* flow diagram */
+.flow{display:flex;align-items:stretch;gap:0;margin:20px 0;overflow-x:auto;padding-bottom:4px}
+.flow .step{flex:1 1 0;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;position:relative}
+.flow .step b{display:block;font-size:15px}
+.flow .step span{display:block;color:var(--ink-2);font-size:13.5px;margin-top:4px}
+.flow .step .k{font:600 11px/1 var(--mono);color:var(--accent-ink);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;display:block}
+.flow .arrow{flex:0 0 28px;display:grid;place-items:center;color:var(--ink-3)}
+.flow .arrow::before{content:"→";font-size:20px}
+@media (max-width:760px){.flow{flex-direction:column}.flow .arrow{flex-basis:26px}.flow .arrow::before{content:"↓"}}
+
+/* callouts */
+.note{border:1px solid var(--soft-2);background:var(--soft);border-radius:var(--r);padding:14px 16px;margin:18px 0}
+.note.warn{border-color:color-mix(in oklab,#d97706 40%,transparent);background:color-mix(in oklab,#d97706 10%,transparent)}
+.note b:first-child{display:block;margin-bottom:2px}
+.note p{margin:4px 0 0}
+
+/* math */
+.eq{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px;margin:14px 0;overflow-x:auto}
+.eq math{font-size:1.15em}
+.eq .cap{display:block;font-size:13px;color:var(--ink-3);margin-top:8px}
+math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
+
+/* tables */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);margin:16px 0;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);background:var(--panel-2)}
+tr:last-child td{border-bottom:0}
+td code,li code,p code{font:13.5px var(--mono);background:var(--code);padding:1px 5px;border-radius:5px;word-break:break-word}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;font:13px/1.55 var(--mono)}
+
+/* key-value + tags */
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:14px 0}
+dl.kv dt{font-weight:600}
+dl.kv dd{margin:0;color:var(--ink-2)}
+@media (max-width:560px){dl.kv{grid-template-columns:1fr}dl.kv dd{margin-bottom:8px}}
+.tag{display:inline-block;font:600 12px/1 var(--sans);padding:5px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);margin:2px 4px 2px 0}
+.tag.a{background:var(--soft);border-color:var(--soft-2);color:var(--accent-ink)}
+
+/* numbered steps */
+ol.steps{list-style:none;padding:0;counter-reset:s;margin:16px 0}
+ol.steps>li{counter-increment:s;position:relative;padding:2px 0 14px 44px;margin:0}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--accent-ink);font:700 13px/28px var(--sans);text-align:center}
+ol.steps>li::after{content:"";position:absolute;left:13.5px;top:32px;bottom:2px;width:1px;background:var(--line)}
+ol.steps>li:last-child::after{display:none}
+
+/* faq */
+details.faq{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+details.faq summary{cursor:pointer;font-weight:600;list-style:none}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+";float:right;color:var(--ink-3)}
+details.faq[open] summary::after{content:"–"}
+figure{margin:18px 0}
+figure svg{max-width:100%;height:auto;display:block}
+figcaption{font-size:13px;color:var(--ink-3);margin-top:6px}
+
+footer{border-top:1px solid var(--line);color:var(--ink-3);font-size:14px}
+footer .in{max-width:1180px;margin:0 auto;padding:24px 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+
+/* phone */
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr;gap:12px;padding-top:12px}
+  nav.toc{position:static;max-height:none}
+  nav.toc details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  nav.toc details summary{display:block;cursor:pointer;font-weight:600}
+  nav.toc b{display:none}
+  nav.toc details[open] summary{margin-bottom:8px}
+  .hero{padding-top:28px}
+  .brand small{display:none}
+}
+@media print{.bar,nav.toc{display:none}.wrap{display:block}body{background:#fff}}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>Video <small>Documentation</small></a>
+  <span class="sp"></span>
+  <a class="btn primary" href="../">Open Video</a>
+</div></header>
+
+<div class="hero">
+  <span class="eyebrow">Documentation</span>
+  <h1>Video</h1>
+  <p class="lede">Paste a YouTube link and get it back as an overview, a storyboard, an idea map and checkable claims, each linked to the moment it happens.</p>
+  <div class="meta"><span class="chip">harsh.bet/video</span><span class="chip">Updated December 11, 2026</span></div>
+</div>
+
+<div class="wrap">
+  <nav class="toc" aria-label="On this page"><details open><summary>Contents</summary><b>On this page</b>
+    <!-- TOC links are filled in by the script below from the section headings -->
+  </details></nav>
+  <main id="content">
+    <section id="overview">
+      <h2>Overview</h2>
+      <p class="sub">Paste a public YouTube link and get the video back as four views you can read at a glance. Every time stamp jumps the embedded player to that second.</p>
+      <div class="grid">
+        <div class="card"><div class="ico" aria-hidden="true">◎</div><h4>Overview</h4><p>A one-breath summary, up to six takeaways, and every chapter in one list with its takeaway.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">▤</div><h4>Storyboard</h4><p>One card per chapter: start time, length, takeaway, what was on screen, and a short summary.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">⌘</div><h4>Idea map</h4><p>Concepts laid out left to right in the order the video builds them, joined by typed, labelled arrows.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">✓</div><h4>Claims</h4><p>Facts, numbers, opinions, predictions and steps, each with a quote and a link to the second it is said.</p></div>
+      </div>
+      <div class="note"><b>Bring your own key</b><p>Video has no server. Your browser sends the YouTube link to Google's Gemini API using a free key you paste in once. The key stays in your browser.</p></div>
+    </section>
+
+    <section id="use">
+      <h2>How to use it</h2>
+      <ol class="steps">
+        <li><b>Add a Gemini key.</b> Open settings (the gear), paste a free key from Google AI Studio, press <em>Check key</em>, pick a model and save. You only do this once per browser.</li>
+        <li><b>Paste a link.</b> Watch links, <code>youtu.be</code> short links, Shorts, live, embed, mobile and YouTube Music links all work, and so does a bare 11-character video id. A <code>t=</code> or <code>start=</code> in the link sets where the player starts.</li>
+        <li><b>Wait 20 to 90 seconds.</b> Gemini watches the whole video. A timer counts up and you can cancel at any point.</li>
+        <li><b>Read and jump.</b> Switch views with the tabs, click any time stamp to play from there, and let <em>Follow along</em> keep your place.</li>
+      </ol>
+      <div class="flow">
+        <div class="step"><span class="k">You</span><b>Paste link</b><span>The id is pulled out of the URL</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Player</span><b>Load video</b><span>Duration and title come from the YouTube player</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Gemini</span><b>Watch</b><span>Frames and audio in, structured JSON out</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Browser</span><b>Clean and cache</b><span>Normalised, saved to this browser</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">You</span><b>Explore</b><span>Four views, click to seek</span></div>
+      </div>
+      <h3>Shortcuts and tips</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Action</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td>Switch view</td><td>Keys <code>1</code> Overview, <code>2</code> Storyboard, <code>3</code> Map, <code>4</code> Claims (not while typing in a field)</td></tr>
+          <tr><td>Play from a moment</td><td>Click any time stamp, a timeline segment, or a claim tick above the timeline</td></tr>
+          <tr><td>Open a chapter card</td><td>Click a chapter title in Overview</td></tr>
+          <tr><td>Inspect an idea</td><td>Tap a circle on the map, or focus it and press <code>Enter</code> or <code>Space</code></td></tr>
+          <tr><td>Jump to where an idea is explained</td><td>Double-click its circle</td></tr>
+          <tr><td>Share a result</td><td>Copy the page address; it carries <code>?v=&lt;video id&gt;</code></td></tr>
+          <tr><td>Try it without a key</td><td><em>Try a sample first</em> on the home screen</td></tr>
+        </tbody>
+      </table></div>
+      <p>On a phone the header wraps so the link box gets its own row, and the player sits above the views.</p>
+    </section>
+
+    <section id="features">
+      <h2>Features in detail</h2>
+      <h3>Player, timeline and "Now"</h3>
+      <p>The left column holds the YouTube player, a timeline strip and a "Now" card. The strip has one coloured segment per chapter (six colours, repeating) and a small tick for every claim, coloured by kind. Every half second the app reads the player's current time, moves the playhead, and when the chapter changes it updates the "Now" card and highlights that chapter in whichever view is open.</p>
+      <p><b>Follow along</b> is on by default. While it is on and the Storyboard is open, the current chapter card scrolls into view as the video plays.</p>
+      <h3>Overview</h3>
+      <p>A line with the video type, length and counts (chapters, ideas, claims), the title, the "In one breath" summary, a numbered "Remember" list, and "The video at a glance": every chapter with its time stamp, title and takeaway.</p>
+      <h3>Storyboard</h3>
+      <p>Each chapter card shows its start time, its length in minutes, the title, the takeaway, an <em>On screen</em> box and a summary. The on-screen box switches to a monospace style when its text looks like code (braces, semicolons, <code>=&gt;</code>, or words like <code>function</code>, <code>def</code>, <code>return</code>, <code>import</code>).</p>
+      <h3>Idea map</h3>
+      <p>Circles are concepts; bigger means more central (importance 3, 2 or 1). Arrows are relations, coloured by type and labelled in two to four words. Selecting a concept dims everything except it, its neighbours and their links, and shows its description, where it is first explained, a short quote, and clickable links to connected ideas. A legend lists only the relation types this video uses.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Relation type</th><th>Reads as</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tag">causes</span></td><td>A causes B</td></tr>
+          <tr><td><span class="tag">part_of</span></td><td>A is part of B</td></tr>
+          <tr><td><span class="tag">example_of</span></td><td>A is an example of B</td></tr>
+          <tr><td><span class="tag">contrasts_with</span></td><td>A contrasts with B</td></tr>
+          <tr><td><span class="tag">leads_to</span></td><td>A leads to B</td></tr>
+          <tr><td><span class="tag">requires</span></td><td>A requires B</td></tr>
+          <tr><td><span class="tag">related_to</span></td><td>Fallback when the type is missing or unknown</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Claims</h3>
+      <p>Claims are sorted by time. Filter chips show the count per kind: <span class="tag">Fact</span><span class="tag">Number</span><span class="tag">Opinion</span><span class="tag">Prediction</span><span class="tag">Step</span>. Each row has the time stamp, the claim in plain words, and the verbatim quote it rests on. Claims the model marked low confidence carry a "worth checking" warning.</p>
+      <h3>Home, recent and settings</h3>
+      <ul>
+        <li><b>Recent</b> lists the last eight videos you explained, with thumbnails, for instant reopening.</li>
+        <li><b>Make it again</b> (under a result) deletes the cached copy and asks Gemini afresh.</li>
+        <li><b>Settings</b> has the key field, <em>Check key</em> (lists the models your key can use), <em>Forget key</em>, and the model picker.</li>
+        <li>The <b>sample</b> is a hand-written explainer for a public video on how neural networks work, so you can see the layout before adding a key. It makes no API call.</li>
+      </ul>
+    </section>
+
+    <section id="how">
+      <h2>How it works</h2>
+      <h3>Architecture</h3>
+      <dl class="kv">
+        <dt>Stack</dt><dd>TypeScript and Vite, no framework. A tiny element builder (<code>src/dom.ts</code>) always sets text as text, never as HTML.</dd>
+        <dt>Backend</dt><dd>None. A static page on GitHub Pages.</dd>
+        <dt>Video player</dt><dd>The official YouTube IFrame Player API (<code>src/player.ts</code>). If that script fails to load, a plain embed is used and seeking reloads it at the new start time.</dd>
+        <dt>Model calls</dt><dd>Direct <code>fetch</code> from the browser to <code>generativelanguage.googleapis.com/v1beta</code> (<code>src/gemini.ts</code>).</dd>
+        <dt>State</dt><dd><code>localStorage</code> only (<code>src/store.ts</code>).</dd>
+      </dl>
+      <h3>The request</h3>
+      <p>One <code>generateContent</code> call per video. The request carries the YouTube watch URL as a <code>fileData.fileUri</code> part, so Gemini fetches and watches the video itself; nothing is downloaded or scraped by the page. The key goes in the <code>x-goog-api-key</code> header.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Setting</th><th>Value</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Default model</td><td><code>gemini-2.5-flash</code></td><td>Changeable in settings</td></tr>
+          <tr><td><code>temperature</code></td><td>0.3</td><td>Steady, literal answers</td></tr>
+          <tr><td><code>responseMimeType</code></td><td><code>application/json</code></td><td>Structured output</td></tr>
+          <tr><td><code>responseSchema</code></td><td>The schema below</td><td>Fixes the shape of the answer</td></tr>
+          <tr><td><code>mediaResolution</code></td><td><code>MEDIA_RESOLUTION_LOW</code></td><td>Fewer tokens per frame, so longer videos fit the free tier</td></tr>
+        </tbody>
+      </table></div>
+      <h3>The prompt</h3>
+      <p>The prompt is built from what the player already knows: the duration and the YouTube title. It asks Gemini to watch both audio and screen, follow the video's real structure, describe what is visible in each chapter (the part transcript-only tools miss), extract 8 to 18 concepts with typed relations, list 5 to 15 checkable claims with exact numbers, use whole seconds and short verbatim quotes, add no outside facts, and lower confidence rather than guess.</p>
+      <p>The number of chapters it asks for scales with length, one per two and a half minutes, between 3 and 14:</p>
+      <div class="eq">
+        <math display="block"><mi>chapters</mi><mo>=</mo><mo>max</mo><mo>(</mo><mn>3</mn><mo>,</mo><mo>min</mo><mo>(</mo><mn>14</mn><mo>,</mo><mi>round</mi><mo>(</mo><mfrac><mi>d</mi><mn>150</mn></mfrac><mo>)</mo><mo>)</mo><mo>)</mo></math>
+        <span class="cap">d = duration in seconds from the player. If the duration is unknown it asks for about 6.</span>
+      </div>
+      <h3>Response schema</h3>
+      <p>The schema is sent with the request, so Gemini must return exactly these fields:</p>
+      <pre>{
+  title, videoType, tldr, keyTakeaways[], durationSeconds,
+  chapters[]:  { start, end, title, summary, onScreen, takeaway },
+  concepts[]:  { id, label, description, importance (1-3), firstMention, quote },
+  relations[]: { from, to, type, label },
+  claims[]:    { text, time, kind, quote, confidence }
+}</pre>
+      <p><code>videoType</code> is one of tutorial, lecture, explainer, debate, interview, review, news, vlog, other. Claim <code>kind</code> is fact, number, opinion, prediction or instruction; <code>confidence</code> is high, medium or low. All times are whole seconds.</p>
+      <h3>Cleaning the answer</h3>
+      <p>Gemini's text parts are joined (thinking parts are skipped), any <code>```json</code> fences are stripped, and the JSON is parsed. Then <code>normalizeExplainer</code> (<code>src/model.ts</code>) makes it safe to draw:</p>
+      <ul>
+        <li>Whitespace is collapsed and every string is capped (titles 200, summaries 600, quotes 300 characters).</li>
+        <li>Times accept numbers or <code>m:ss</code> text and are clamped to the video, from 0 to one second before the end. The player's duration wins over the model's.</li>
+        <li>Chapters are sorted, duplicates with the same start dropped, and each end is set to the next chapter's start so the strip has no gaps or overlaps.</li>
+        <li>Concept ids are slugged and made unique. Relations may refer to a concept by id, label or slug; ones that point nowhere, point to themselves or repeat are dropped.</li>
+        <li>Unknown enum values fall back (<code>other</code>, <code>related_to</code>, <code>fact</code>, <code>medium</code>).</li>
+        <li>Caps: 6 takeaways, 16 chapters, 24 concepts, 40 relations, 20 claims.</li>
+      </ul>
+      <p>If there is no summary, no chapters and no concepts, it is treated as an empty answer and an error is shown.</p>
+
+      <h3>Idea map layout</h3>
+      <p>The map uses a small, deterministic force simulation (<code>src/graph.ts</code>): same input, same picture, every time. It runs 300 steps on a canvas at least 640 px wide and between 460 and 680 px tall.</p>
+      <p>Each concept gets a target x that mixes when it is first mentioned with its order among all concepts:</p>
+      <div class="eq">
+        <math display="block"><msub><mi>x</mi><mi>i</mi></msub><mo>*</mo><mo>=</mo><mi>p</mi><mo>+</mo><mi>W</mi><mo>·</mo><mo>(</mo><mn>0.5</mn><mfrac><msub><mi>t</mi><mi>i</mi></msub><mi>D</mi></mfrac><mo>+</mo><mn>0.5</mn><mfrac><msub><mi>k</mi><mi>i</mi></msub><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></mfrac><mo>)</mo></math>
+        <span class="cap">p = 70 px padding, W = inner width, t = first mention, D = duration, k = rank by first mention, n = number of concepts.</span>
+      </div>
+      <p>Nodes start at their target x, with y on a zig-zag set by the golden angle so they do not stack. Radius is <code>14 + 7 × importance</code> px. Each step applies:</p>
+      <div class="eq">
+        <math display="block"><msub><mi>L</mi><mn>0</mn></msub><mo>=</mo><mo>clamp</mo><mo>(</mo><mn>0.8</mn><msqrt><mfrac><mrow><mi>W</mi><mi>H</mi></mrow><mi>n</mi></mfrac></msqrt><mo>,</mo><mn>90</mn><mo>,</mo><mn>180</mn><mo>)</mo></math>
+        <span class="cap">The ideal edge length, from the inner area per node.</span>
+      </div>
+      <div class="eq">
+        <math display="block"><msub><mi>F</mi><mi>repel</mi></msub><mo>=</mo><mfrac><msubsup><mi>L</mi><mn>0</mn><mn>2</mn></msubsup><msup><mi>d</mi><mn>2</mn></msup></mfrac><mo>+</mo><mo>(</mo><mn>2</mn><mtext> if </mtext><mi>d</mi><mo>&lt;</mo><msub><mi>r</mi><mi>a</mi></msub><mo>+</mo><msub><mi>r</mi><mi>b</mi></msub><mo>+</mo><mn>40</mn><mo>)</mo><mspace width="2em"/><msub><mi>F</mi><mi>spring</mi></msub><mo>=</mo><mn>0.05</mn><mo>(</mo><mi>d</mi><mo>−</mo><msub><mi>L</mi><mn>0</mn></msub><mo>)</mo></math>
+        <span class="cap">Every pair repels; linked pairs pull toward the ideal length.</span>
+      </div>
+      <div class="eq">
+        <math display="block"><msub><mi>v</mi><mi>x</mi></msub><mo>+=</mo><mn>0.04</mn><mo>(</mo><msup><mi>x</mi><mo>*</mo></msup><mo>−</mo><mi>x</mi><mo>)</mo><mspace width="2em"/><msub><mi>v</mi><mi>y</mi></msub><mo>+=</mo><mn>0.01</mn><mo>(</mo><msub><mi>y</mi><mi>mid</mi></msub><mo>−</mo><mi>y</mi><mo>)</mo></math>
+        <span class="cap">A weak pull back to the time position and toward the vertical middle.</span>
+      </div>
+      <p>Speed is capped at <code>12 × cooling + 0.5</code> px per step, where cooling falls linearly from 1 to 0, velocity is damped by 0.6 each step, and nodes are kept inside the padding. The result: ideas drift left to right in the order the video builds them, connected ideas sit close, and labels stay apart.</p>
+      <figure>
+        <svg viewBox="0 0 640 200" role="img" aria-label="Sketch of the idea map: circles placed left to right along a time axis, joined by arrows">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+          <g fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5">
+            <line x1="104" y1="92" x2="196" y2="64" marker-end="url(#ah)"/>
+            <line x1="104" y1="104" x2="224" y2="140" marker-end="url(#ah)"/>
+            <line x1="250" y1="70" x2="362" y2="94" marker-end="url(#ah)"/>
+            <line x1="410" y1="102" x2="512" y2="76" marker-end="url(#ah)"/>
+            <line x1="262" y1="146" x2="372" y2="116" marker-end="url(#ah)"/>
+          </g>
+          <g fill="var(--soft-2)" stroke="var(--accent)" stroke-width="2">
+            <circle cx="80" cy="98" r="28"/><circle cx="222" cy="60" r="21"/><circle cx="244" cy="148" r="21"/><circle cx="390" cy="104" r="28"/><circle cx="534" cy="70" r="21"/>
+          </g>
+          <line x1="40" y1="186" x2="600" y2="186" stroke="currentColor" stroke-opacity=".4" marker-end="url(#ah)"/>
+          <g font-size="12" fill="currentColor" opacity=".7"><text x="40" y="178">earlier in the video</text><text x="600" y="178" text-anchor="end">later</text></g>
+        </svg>
+        <figcaption>Bigger circles are more central ideas; position along x follows when each idea first appears.</figcaption>
+      </figure>
+
+      <h3>Model list</h3>
+      <p><em>Check key</em> asks the API which models your key can call and keeps only Gemini Flash, Flash-Lite and Pro models that support <code>generateContent</code> (speech, image, audio, embedding and live variants are hidden). They are sorted Flash first, then Flash-Lite, then Pro; newer versions first; stable before preview.</p>
+
+      <h3>Errors</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>What happened</th><th>What you see</th><th>Button</th></tr></thead>
+        <tbody>
+          <tr><td>Key rejected (401 or "API key" in the message), or 403</td><td>The key was not accepted or is not allowed</td><td>Fix key</td></tr>
+          <tr><td>429, quota or rate limit</td><td>Free quota used up; wait or pick Flash-Lite</td><td>Try again</td></tr>
+          <tr><td>404, model not found</td><td>Model not available to this key</td><td>Pick another model</td></tr>
+          <tr><td>400 about the video or file</td><td>The video has to be public</td><td>Try again</td></tr>
+          <tr><td>Blocked prompt, empty answer, bad JSON, or cut off at the token limit</td><td>A plain explanation; for long videos, try a shorter one or a bigger model</td><td>Try again</td></tr>
+          <tr><td>Video over 3 hours</td><td>Stopped before calling Gemini</td><td>Try again</td></tr>
+          <tr><td>No connection</td><td>Could not reach Gemini</td><td>Try again</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="privacy">
+      <h2>Data and privacy</h2>
+      <div class="grid">
+        <div class="card"><h4>Stays in your browser</h4><p>Your API key, chosen model, cached results and the recent list, all in <code>localStorage</code>.</p></div>
+        <div class="card"><h4>Goes to Google</h4><p>The YouTube URL, the prompt and your key, straight to the Gemini API. On Google's free tier, Google may use what you send to improve its products.</p></div>
+        <div class="card"><h4>Goes to YouTube</h4><p>The player and thumbnails load from YouTube as any embed does.</p></div>
+        <div class="card"><h4>Never sent</h4><p>Nothing passes through harsh.bet. There is no account, analytics or server.</p></div>
+      </div>
+      <div class="tbl"><table>
+        <thead><tr><th>localStorage key</th><th>Holds</th></tr></thead>
+        <tbody>
+          <tr><td><code>video.apiKey</code></td><td>Your Gemini key (trimmed). <em>Forget key</em> removes it.</td></tr>
+          <tr><td><code>video.model</code></td><td>The model id you picked</td></tr>
+          <tr><td><code>video.recent</code></td><td>Up to 8 entries: video id, title, model, time</td></tr>
+          <tr><td><code>video.result.&lt;id&gt;</code></td><td>One full explainer per video</td></tr>
+        </tbody>
+      </table></div>
+      <p>When a ninth video is saved, the oldest result is deleted. If storage is full, the oldest saved result is dropped and the save is tried once more. If storage is blocked entirely, the app still works but remembers nothing.</p>
+    </section>
+
+    <section id="dev">
+      <h2>Deploy and development</h2>
+      <dl class="kv">
+        <dt>Repo</dt><dd><code>video</code>, served at <code>/video/</code> (Vite <code>base: '/video/'</code>).</dd>
+        <dt>Stack</dt><dd>TypeScript 5, Vite 6, Node 22. No runtime dependencies.</dd>
+        <dt>Tests</dt><dd>Node's built-in test runner on the TypeScript files directly: link parsing, normalisation, prompt and schema, error mapping, layout determinism, the sample and storage.</dd>
+      </dl>
+      <div class="flow">
+        <div class="step"><span class="k">1</span><b>Push to main</b><span>or open a pull request</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">2</span><b>Check</b><span><code>npm ci</code>, test, typecheck, build</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">3</span><b>Validate</b><span>Asset paths use <code>/video/</code>, canonical link present, no CNAME</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">4</span><b>Deploy</b><span>GitHub Pages (main only)</span></div>
+      </div>
+      <pre>npm ci
+npm test
+npm run typecheck
+npm run build      # tsc --noEmit &amp;&amp; vite build -> dist/
+npm run dev        # local server</pre>
+      <p>This page lives in <code>public/documentation/index.html</code> and is copied into the build as is.</p>
+    </section>
+
+    <section id="limits">
+      <h2>Limits and FAQ</h2>
+      <ul>
+        <li>Only public videos. Private and unlisted videos fail.</li>
+        <li>Videos longer than 3 hours are refused up front; very long videos can also hit the model's output limit.</li>
+        <li>Everything comes from one model pass. Quotes and times can be off; low-confidence claims are flagged, but check anything that matters.</li>
+        <li>Results are cached per browser, not shared. A shared link makes the other person run their own analysis with their own key.</li>
+        <li>The map is a layout aid, not a proof of how ideas relate; relations are the model's reading of the video.</li>
+      </ul>
+      <details class="faq"><summary>Does it cost anything?</summary><p>Not from Video. Gemini's free tier covers normal use; heavy use can hit its rate limits.</p></details>
+      <details class="faq"><summary>Why do I need my own key?</summary><p>So there is no server holding a shared key and no one else's quota is spent. Your key is only ever sent to Google.</p></details>
+      <details class="faq"><summary>Why is a result instant the second time?</summary><p>It is read from this browser's cache. Use <em>Make it again</em> to ask Gemini afresh.</p></details>
+      <details class="faq"><summary>Can I use it offline?</summary><p>No. The page, the YouTube player and Gemini all need a connection.</p></details>
+    </section>
+  </main>
+</div>
+
+<footer><div class="in">
+  <span>Video · harsh.bet</span>
+  <a href="../">Back to Video</a>
+  <a href="https://github.com/Harsh4873/video">Source on GitHub</a>
+</div></footer>
+
+<script>
+(function(){
+  var nav=document.querySelector('nav.toc details'),secs=[].slice.call(document.querySelectorAll('main section[id]'));
+  secs.forEach(function(s,i){
+    var h=s.querySelector('h2');if(!h)return;
+    if(!h.querySelector('.n')){var n=document.createElement('span');n.className='n';n.textContent=String(i+1).padStart(2,'0');h.prepend(n)}
+    var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent.replace(/^\d+/,'').trim();nav.appendChild(a);
+  });
+  if(matchMedia('(max-width:900px)').matches)nav.open=false;
+  nav.addEventListener('click',function(e){if(e.target.tagName==='A'&&matchMedia('(max-width:900px)').matches)nav.open=false});
+  var links=[].slice.call(nav.querySelectorAll('a'));
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
+    secs.forEach(function(s){io.observe(s)});
+  }
+})();
+</script>
+</body>
+</html>
