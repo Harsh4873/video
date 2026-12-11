@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Video · see what a video says</title>
+    <meta name="description" content="Paste a YouTube link and get the video back as a storyboard, a concept map and checkable claims, each linked to the moment it happens." />
+    <link rel="canonical" href="https://harsh.bet/video/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#0f1115" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./" aria-label="Video home"><span class="logo" aria-hidden="true">▶</span> Video</a>
+      <form id="url-form" class="url-form" autocomplete="off">
+        <label class="sr-only" for="url-input">YouTube link</label>
+        <input id="url-input" type="url" inputmode="url" placeholder="Paste a YouTube link" required />
+        <button type="submit" class="primary">Explain</button>
+      </form>
+      <button id="settings-btn" class="icon-btn" type="button" aria-label="Settings" title="Gemini key and model">⚙</button>
+    </header>
+
+    <p id="form-error" class="form-error" role="alert" hidden></p>
+
+    <main id="app"></main>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <form method="dialog" class="settings-form">
+        <h2 id="settings-title">Your Gemini key</h2>
+        <p>
+          Video uses Google's Gemini to watch the video, frames and audio. Get a free key from
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>
+          and paste it here.
+        </p>
+        <label for="key-input">API key</label>
+        <input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" />
+        <label for="model-select">Model</label>
+        <select id="model-select"></select>
+        <p class="fine">
+          Your key is stored only in this browser. Requests go straight from your browser to Google; nothing passes through
+          harsh.bet. On Google's free tier, Google may use what you send to improve its products. Videos must be public.
+        </p>
+        <p id="key-status" class="key-status" role="status"></p>
+        <div class="dialog-actions">
+          <button id="forget-key" type="button" class="ghost">Forget key</button>
+          <button id="check-key" type="button" class="ghost">Check key</button>
+          <button id="save-key" type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
