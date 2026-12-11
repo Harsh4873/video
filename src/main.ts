@@ -298,7 +298,7 @@ function showTab(tab: TabId | string): void {
   const e = s.explainer;
   let view: HTMLElement;
   if (tabId === 'storyboard') view = renderStoryboard(e, seek);
-  else if (tabId === 'map') view = renderMap(e, seek, s.pane.clientWidth || 800);
+  else if (tabId === 'map') view = renderMap(e, seek, (s.pane.clientWidth || 800) - 2);
   else if (tabId === 'claims') view = renderClaims(e, seek);
   else view = renderOverview(e, seek, showTab);
   s.pane.replaceChildren(view);
