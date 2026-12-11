@@ -48,13 +48,10 @@ let pendingVideo: { id: string; start: number } | null = null;
 
 /* ---------------- start ---------------- */
 
-renderHome();
 initSettings();
-const initial = new URLSearchParams(location.search).get('v');
-if (initial && parseVideoId(initial)) {
-  urlInput.value = `https://www.youtube.com/watch?v=${initial}`;
-  open(parseVideoId(initial)!, 0);
-}
+const initial = parseVideoId(new URLSearchParams(location.search).get('v') ?? '');
+if (initial) open(initial, 0, false);
+else renderHome(false);
 
 form.addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -144,6 +141,10 @@ function open(videoId: string, start: number, push = true): void {
 
   const s = mountShell(videoId, false);
   const saved = store.getResult(videoId);
+  if (!saved && videoId === DEMO_VIDEO_ID && !store.getApiKey()) {
+    openDemo();
+    return;
+  }
   const infoPromise = s.player.load(videoId, start);
 
   if (saved) {
