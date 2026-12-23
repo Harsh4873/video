@@ -46,20 +46,20 @@ export function timeButton(seconds: number, seek: Seek, extraClass = ''): HTMLBu
 /* ---------- Overview (zoom level 1) ---------- */
 
 export function renderOverview(e: Explainer, seek: Seek, goTo: (tab: string) => void): HTMLElement {
-  const meta = [TYPE_LABEL[e.videoType] ?? 'Video', e.durationSeconds ? formatTimestamp(e.durationSeconds) : '', `${e.chapters.length} chapters`, `${e.concepts.length} ideas`, `${e.claims.length} claims`].filter(Boolean);
+  const meta = [TYPE_LABEL[e.videoType] ?? 'Video', e.durationSeconds ? formatTimestamp(e.durationSeconds) : ''].filter(Boolean);
   return h(
     'section',
     { class: 'view overview' },
-    h('p', { class: 'eyebrow' }, meta.join(' · ')),
+    h('p', { class: 'eyebrow' }, meta.join(', ')),
     h('h2', { class: 'title' }, e.title || 'Untitled video'),
-    h('div', { class: 'tldr' }, h('span', { class: 'label' }, 'In one breath'), h('p', {}, e.tldr)),
+    h('div', { class: 'tldr' }, h('span', { class: 'label' }, 'Summary'), h('p', {}, e.tldr)),
     e.keyTakeaways.length
-      ? h('div', { class: 'takeaways' }, h('span', { class: 'label' }, 'Remember'), h('ol', {}, ...e.keyTakeaways.map((t) => h('li', {}, t))))
+      ? h('div', { class: 'takeaways' }, h('span', { class: 'label' }, 'Key points'), h('ol', {}, ...e.keyTakeaways.map((t) => h('li', {}, t))))
       : null,
     h(
       'div',
       { class: 'glance' },
-      h('span', { class: 'label' }, 'The video at a glance'),
+      h('span', { class: 'label' }, 'Chapters'),
       h(
         'ol',
         { class: 'glance-list' },
@@ -227,7 +227,7 @@ export function renderMap(e: Explainer, seek: Seek, width: number): HTMLElement 
   svg.addEventListener('click', () => select(null));
 
   const usedTypes = [...new Set(e.relations.map((r) => r.type))];
-  const legend = h('div', { class: 'legend' }, ...usedTypes.map((t) => h('span', { class: `chip rel-${t}` }, RELATION_LABEL[t])), h('span', { class: 'legend-note' }, 'Bigger circle = more central idea'));
+  const legend = h('div', { class: 'legend' }, ...usedTypes.map((t) => h('span', { class: `chip rel-${t}` }, RELATION_LABEL[t])), h('span', { class: 'legend-note' }, 'Bigger circles are more central ideas'));
 
   return h('section', { class: 'view map' }, legend, h('div', { class: 'map-wrap' }, h('div', { class: 'map-canvas' }, svg), detail));
 }

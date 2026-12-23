@@ -2,7 +2,6 @@ import { CLAIM_KINDS, CONFIDENCE, RELATION_TYPES, VIDEO_TYPES, normalizeExplaine
 import { formatTimestamp, watchUrl } from './youtube.ts';
 
 export const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-export const DEFAULT_MODEL = 'gemini-2.5-flash';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -133,7 +132,7 @@ export function buildRequestBody(videoId: string, durationSeconds: number, playe
 export interface AnalyzeOptions {
   apiKey: string;
   videoId: string;
-  model?: string;
+  model: string;
   durationSeconds?: number;
   playerTitle?: string;
   fetchImpl?: FetchLike;
@@ -141,7 +140,7 @@ export interface AnalyzeOptions {
 }
 
 export async function analyzeVideo(opts: AnalyzeOptions): Promise<Explainer> {
-  const model = cleanModel(opts.model || DEFAULT_MODEL);
+  const model = cleanModel(opts.model);
   const doFetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
   let res: Response;
   try {
@@ -231,6 +230,17 @@ export async function listModels(apiKey: string, fetchImpl?: FetchLike): Promise
     .map((m) => ({ id: cleanModel(m.name ?? ''), label: m.displayName || cleanModel(m.name ?? '') }))
     .filter((m) => /^gemini-[\d.]+-(flash|pro)/.test(m.id) && !/(tts|image|audio|embedding|live|thinking-exp)/.test(m.id));
   return sortModels(models);
+}
+
+/** Saved by older versions of the app without anyone choosing it. Google is retiring it. */
+const OLD_DEFAULT = 'gemini-2.5-flash';
+
+/** The model someone chose, as long as Google still offers it. Otherwise the newest Flash model. */
+export async function pickModel(apiKey: string, chosen: string, fetchImpl?: FetchLike): Promise<string> {
+  const models = await listModels(apiKey, fetchImpl);
+  if (chosen && chosen !== OLD_DEFAULT && models.some((model) => model.id === chosen)) return chosen;
+  if (!models.length) throw new GeminiError('model', 'This key has no Gemini model that can watch videos.');
+  return models[0].id;
 }
 
 export function sortModels(models: ModelOption[]): ModelOption[] {

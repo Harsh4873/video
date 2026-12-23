@@ -1,7 +1,7 @@
 import './styles.css';
 import { DEMO_EXPLAINER, DEMO_VIDEO_ID } from './demo.ts';
 import { h } from './dom.ts';
-import { analyzeVideo, DEFAULT_MODEL, GeminiError, listModels, type ModelOption } from './gemini.ts';
+import { analyzeVideo, GeminiError, listModels, pickModel, type ModelOption } from './gemini.ts';
 import { chapterAt, type Explainer } from './model.ts';
 import { VideoPlayer } from './player.ts';
 import { renderClaims, renderMap, renderOverview, renderStoryboard, renderTimeline } from './render.ts';
@@ -19,10 +19,10 @@ const modelSelect = document.getElementById('model-select') as HTMLSelectElement
 const keyStatus = document.getElementById('key-status') as HTMLParagraphElement;
 
 const TABS = [
-  { id: 'overview', label: 'Overview', hint: 'TL;DR' },
-  { id: 'storyboard', label: 'Storyboard', hint: 'Chapters' },
-  { id: 'map', label: 'Map', hint: 'Ideas' },
-  { id: 'claims', label: 'Claims', hint: 'Details' },
+  { id: 'overview', label: 'Summary' },
+  { id: 'storyboard', label: 'Chapters' },
+  { id: 'map', label: 'Idea map' },
+  { id: 'claims', label: 'Claims' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -78,6 +78,11 @@ window.addEventListener('popstate', () => {
 
 /* ---------------- home ---------------- */
 
+/** The link box sits in the middle of the first screen and moves to the top bar once a video is open. */
+function dockForm(): void {
+  document.querySelector('.top .docs-link')?.before(form);
+}
+
 function renderHome(push = true): void {
   teardown();
   if (push && location.search) history.pushState(null, '', location.pathname);
@@ -86,24 +91,18 @@ function renderHome(push = true): void {
     h(
       'section',
       { class: 'home' },
-      h('h1', {}, 'See what a video says.'),
-      h('p', { class: 'lede' }, 'Paste a YouTube link. Video watches it, slides and code included, and gives it back as a storyboard, a map of the ideas and a list of claims, each one a click away from the moment it happens.'),
+      h('h1', {}, 'Get the key points of a YouTube video'),
+      h('p', { class: 'lede' }, 'Paste a link to a public video. You get a summary, its chapters, a map of the ideas, and the claims it makes, each linked to the moment in the video.'),
+      form,
       h(
-        'div',
-        { class: 'home-actions' },
-        h('button', { type: 'button', class: 'primary', onclick: () => urlInput.focus() }, 'Paste a link'),
-        h('button', { type: 'button', class: 'ghost', onclick: openDemo }, 'Try a sample first'),
+        'p',
+        { class: 'setup' },
+        ...(store.getApiKey()
+          ? []
+          : ['It uses your own free Gemini key from Google. ', h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, 'Add your key'), ' or ']),
+        h('button', { type: 'button', class: 'link', onclick: openDemo }, store.getApiKey() ? 'Open a sample' : 'open a sample first'),
+        '.',
       ),
-      h(
-        'ul',
-        { class: 'features' },
-        h('li', {}, h('strong', {}, 'Storyboard. '), 'Each chapter with its takeaway and what was on screen.'),
-        h('li', {}, h('strong', {}, 'Idea map. '), 'Concepts laid out in the order the video builds them, with how they connect.'),
-        h('li', {}, h('strong', {}, 'Claims. '), 'Numbers, facts and opinions, each linked to the second it is said.'),
-      ),
-      store.getApiKey()
-        ? null
-        : h('p', { class: 'setup' }, 'You will need a free Gemini key. ', h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, 'Add it now'), ' (it stays in this browser).'),
       recent.length
         ? h(
             'div',
@@ -137,6 +136,7 @@ function open(videoId: string, start: number, push = true): void {
   teardown();
   const url = `${location.pathname}?v=${videoId}`;
   if (push && location.search !== `?v=${videoId}`) history.pushState(null, '', url);
+  dockForm();
   urlInput.value = `https://www.youtube.com/watch?v=${videoId}`;
 
   const s = mountShell(videoId, false);
@@ -157,8 +157,8 @@ function open(videoId: string, start: number, push = true): void {
       h(
         'div',
         { class: 'card notice' },
-        h('h2', {}, 'One step before the first video'),
-        h('p', {}, 'Video uses your own free Gemini key to watch videos. Add it once and it stays in this browser.'),
+        h('h2', {}, 'Add a Gemini key first'),
+        h('p', {}, 'Google’s Gemini does the watching, using your own free key. You add it once and it stays in this browser.'),
         h('button', { type: 'button', class: 'primary', onclick: () => openSettings() }, 'Add Gemini key'),
         h('button', { type: 'button', class: 'ghost', onclick: openDemo }, 'Try the sample instead'),
       ),
@@ -171,10 +171,11 @@ function open(videoId: string, start: number, push = true): void {
 function openDemo(): void {
   teardown();
   if (location.search !== `?v=${DEMO_VIDEO_ID}`) history.pushState(null, '', `${location.pathname}?v=${DEMO_VIDEO_ID}`);
+  dockForm();
   urlInput.value = `https://www.youtube.com/watch?v=${DEMO_VIDEO_ID}`;
   const s = mountShell(DEMO_VIDEO_ID, true);
   void s.player.load(DEMO_VIDEO_ID, 0);
-  show(s, DEMO_EXPLAINER, 'This sample was written by hand to show the layout. Times follow the video’s own chapters. Paste any link to make your own.');
+  show(s, DEMO_EXPLAINER, 'This is a sample, written by hand. Paste another link to do the same for any public video.');
 }
 
 async function generate(s: Session, infoPromise: Promise<{ duration: number; title: string }>): Promise<void> {
@@ -186,9 +187,8 @@ async function generate(s: Session, infoPromise: Promise<{ duration: number; tit
   const timer = window.setInterval(() => (elapsed.textContent = `${Math.round((Date.now() - started) / 1000)}s`), 1000);
 
   s.abort = new AbortController();
-  const model = store.getModel() || DEFAULT_MODEL;
   try {
-    const info = await infoPromise;
+    const [info, model] = await Promise.all([infoPromise, pickModel(store.getApiKey(), store.getModel())]);
     if (info.duration > 3 * 3600) {
       throw new GeminiError('video', `This video is ${formatTimestamp(info.duration)} long. The free tier handles up to about 3 hours per video.`);
     }
@@ -256,7 +256,7 @@ function show(s: Session, explainer: Explainer, note: string): void {
   const follow = h('label', { class: 'follow' }, h('input', { type: 'checkbox', checked: s.follow, onchange: (ev: Event) => (s.follow = (ev.target as HTMLInputElement).checked) }), ' Follow along');
   s.tabsEl.replaceChildren(
     ...TABS.map((t, i) =>
-      h('button', { type: 'button', role: 'tab', class: 'tab', 'data-tab': t.id, title: `${t.hint} (key ${i + 1})`, onclick: () => showTab(t.id) }, h('span', {}, t.label), h('small', {}, t.hint)),
+      h('button', { type: 'button', role: 'tab', class: 'tab', 'data-tab': t.id, title: `Press ${i + 1}`, onclick: () => showTab(t.id) }, t.label),
     ),
     follow,
   );
@@ -324,7 +324,7 @@ function startTicker(): void {
     const chapter = s.explainer.chapters[index];
     s.nowEl.replaceChildren(
       chapter
-        ? h('div', {}, h('span', { class: 'label' }, `Now · ${formatTimestamp(chapter.start)}`), h('strong', {}, chapter.title), h('p', {}, chapter.takeaway))
+        ? h('div', {}, h('span', { class: 'label' }, `Playing now, ${formatTimestamp(chapter.start)}`), h('strong', {}, chapter.title), h('p', {}, chapter.takeaway))
         : h('p', { class: 'fine' }, 'Press play, or click any time stamp to jump there.'),
     );
     document.querySelectorAll('[data-chapter]').forEach((el) => el.classList.toggle('active', Number((el as HTMLElement).dataset.chapter) === index));
@@ -359,7 +359,7 @@ function initSettings(): void {
   settings.addEventListener('close', () => {
     if (settings.returnValue === 'cancel') return;
     store.setApiKey(keyInput.value);
-    if (modelSelect.value) store.setModel(modelSelect.value);
+    store.setModel(modelSelect.value);
     if (pendingVideo && store.getApiKey()) {
       const next = pendingVideo;
       pendingVideo = null;
@@ -388,17 +388,18 @@ async function checkKey(quiet = false): Promise<void> {
   try {
     const models = await listModels(key);
     fillModels(models);
-    keyStatus.textContent = models.length ? `Key works. ${models.length} models available.` : 'Key works.';
+    keyStatus.textContent = models.length ? 'Key works.' : 'This key has no Gemini model that can watch videos.';
   } catch (err) {
     keyStatus.textContent = err instanceof Error ? err.message : 'Could not check the key.';
   }
 }
 
 function fillModels(models: ModelOption[]): void {
-  const current = store.getModel() || DEFAULT_MODEL;
-  const list = models.length ? models : [{ id: DEFAULT_MODEL, label: 'Gemini 2.5 Flash' }];
-  if (!list.some((m) => m.id === current)) list.unshift({ id: current, label: current });
-  modelSelect.replaceChildren(...list.map((m) => h('option', { value: m.id, selected: m.id === current }, m.label === m.id ? m.id : `${m.label} (${m.id})`)));
+  const current = store.getModel();
+  modelSelect.replaceChildren(
+    h('option', { value: '', selected: !models.some((m) => m.id === current) }, 'Newest Flash model'),
+    ...models.map((m) => h('option', { value: m.id, selected: m.id === current }, m.label)),
+  );
 }
 
 /* ---------------- helpers ---------------- */

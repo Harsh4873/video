@@ -1,9 +1,9 @@
 # Video
 
-Paste a YouTube link and get the video back as something you can see at a glance:
+Paste a YouTube link and read what's in the video:
 
-- **Overview**: a one-breath summary, the takeaways, and the chapters at a glance.
-- **Storyboard**: one card per chapter with its takeaway, what was on screen (slides, code, diagrams) and a summary.
+- **Summary**: the point of the video, the key points, and its chapters.
+- **Chapters**: what each part says and what was on screen (slides, code, diagrams).
 - **Idea map**: the concepts laid out left to right in the order the video builds them, with typed links between them.
 - **Claims**: numbers, facts, opinions and predictions, each linked to the second it is said.
 
@@ -15,7 +15,7 @@ Live at [harsh.bet/video](https://harsh.bet/video/).
 
 The page is static. The browser sends the public YouTube URL straight to the Gemini API, which watches the video (frames and audio) and returns structured JSON. Nothing is scraped from YouTube and there is no backend.
 
-Each visitor uses their own free Gemini API key from Google AI Studio. The key is stored only in that browser's `localStorage` and is sent only to `generativelanguage.googleapis.com`. No key lives in this repository.
+Each visitor uses their own free Gemini API key from Google AI Studio. The key is stored only in that browser's `localStorage` and is sent only to `generativelanguage.googleapis.com`. No key lives in this repository. The app asks Google which models the key can use and picks the newest Flash model unless the visitor chose another.
 
 Results are cached in `localStorage` per video, so reopening a video is instant.
 
