@@ -33,7 +33,7 @@
         <button type="submit" class="primary">Explain</button>
       </form>
       <a class="docs-link" href="./documentation/" >Help</a>
-      <button id="settings-btn" class="icon-btn" type="button" aria-label="Settings" title="Gemini key and model">⚙</button>
+      <button id="settings-btn" class="icon-btn" type="button" aria-label="Settings" title="TAMU AI key and model">⚙</button>
     </header>
 
     <p id="form-error" class="form-error" role="alert" hidden></p>
@@ -42,23 +42,23 @@
 
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog" class="settings-form">
-        <h2 id="settings-title">Gemini key</h2>
+        <h2 id="settings-title">TAMU AI key</h2>
         <p>
-          Google's Gemini watches the video for you. Get a free key from
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>
-          and paste it here.
+          Connect your personal TAMU AI key to summarize video transcripts here. It uses Opus 5.6 or 5.5 when your
+          account has one.
+          <a href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/" target="_blank" rel="noopener noreferrer">How to get a key</a>
         </p>
-        <label for="key-input">API key</label>
-        <input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" />
+        <label for="key-input">TAMU API key</label>
+        <input id="key-input" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="4096" placeholder="Paste your key" />
         <label for="model-select">Model</label>
         <select id="model-select"></select>
         <p class="fine">
-          The key stays in this browser and is sent only to Google. On the free tier, Google may use what you send to
-          improve its products. Videos must be public.
+          The key stays in this browser and is sent only to TAMU AI (<code>chat-api.tamu.ai</code>). Transcripts and
+          notes you submit are sent to TAMU AI.
         </p>
         <p id="key-status" class="key-status" role="status"></p>
         <div class="dialog-actions">
-          <button id="forget-key" type="button" class="ghost">Forget key</button>
+          <button id="forget-key" type="button" class="ghost">Disconnect</button>
           <button id="check-key" type="button" class="ghost">Check key</button>
           <button id="save-key" type="submit" class="primary">Save</button>
         </div>

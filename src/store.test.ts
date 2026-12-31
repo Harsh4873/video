@@ -9,12 +9,12 @@ test('api key and model round-trip, and a blank key clears it', () => {
   const storage = memoryStorage();
   const store = createStore(storage);
   store.setApiKey('  abc  ');
-  store.setModel('gemini-2.5-flash');
+  store.setModel('protected.Claude-Opus-5.6');
   assert.equal(store.getApiKey(), 'abc');
-  assert.equal(store.getModel(), 'gemini-2.5-flash');
+  assert.equal(store.getModel(), 'protected.Claude-Opus-5.6');
   store.setApiKey('');
   assert.equal(store.getApiKey(), '');
-  assert.ok(!storage.data.has('video.apiKey'));
+  assert.ok(!storage.data.has('video.tamuApiKey'));
 });
 
 test('results are saved, listed newest first and capped at 8', () => {

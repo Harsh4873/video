@@ -20,8 +20,8 @@ export interface RecentEntry {
   createdAt: number;
 }
 
-const KEY = 'video.apiKey';
-const MODEL = 'video.model';
+const KEY = 'video.tamuApiKey';
+const MODEL = 'video.tamuModel';
 const RECENT = 'video.recent';
 const RESULT = (id: string) => `video.result.${id}`;
 const MAX_RECENT = 8;

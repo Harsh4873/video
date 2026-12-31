@@ -1,11 +1,22 @@
 import './styles.css';
 import { DEMO_EXPLAINER, DEMO_VIDEO_ID } from './demo.ts';
 import { h } from './dom.ts';
-import { analyzeVideo, GeminiError, listModels, pickModel, type ModelOption } from './gemini.ts';
 import { chapterAt, type Explainer } from './model.ts';
-import { VideoPlayer } from './player.ts';
+import { VideoPlayer, type PlayerInfo } from './player.ts';
 import { renderClaims, renderMap, renderOverview, renderStoryboard, renderTimeline } from './render.ts';
 import { createStore } from './store.ts';
+import {
+  analyzeVideo,
+  handoffPrompt,
+  listModels,
+  MAX_NOTES_CHARS,
+  parseTranscript,
+  pickModel,
+  selectPreferredModel,
+  TAMU_CHAT_URL,
+  TamuError,
+  type ModelOption,
+} from './tamu.ts';
 import { formatTimestamp, parseStartSeconds, parseVideoId, thumbnailUrl } from './youtube.ts';
 
 const store = createStore(safeLocalStorage());
@@ -32,6 +43,8 @@ interface Session {
   tab: TabId;
   follow: boolean;
   player: VideoPlayer;
+  infoPromise: Promise<PlayerInfo> | null;
+  latestInfo: PlayerInfo;
   setTime: (t: number) => void;
   activeChapter: number;
   abort: AbortController | null;
@@ -40,11 +53,13 @@ interface Session {
   nowEl: HTMLElement;
   timelineHost: HTMLElement;
   isDemo: boolean;
+  draftTranscript: string;
+  draftNotes: string;
+  keyBadge: HTMLElement | null;
 }
 
 let session: Session | null = null;
 let ticker = 0;
-let pendingVideo: { id: string; start: number } | null = null;
 
 /* ---------------- start ---------------- */
 
@@ -65,7 +80,17 @@ form.addEventListener('submit', (ev) => {
 });
 
 document.addEventListener('keydown', (ev) => {
-  if (!session?.explainer || ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (
+    !session?.explainer ||
+    ev.target instanceof HTMLInputElement ||
+    ev.target instanceof HTMLTextAreaElement ||
+    ev.target instanceof HTMLSelectElement ||
+    ev.metaKey ||
+    ev.ctrlKey ||
+    ev.altKey
+  ) {
+    return;
+  }
   const n = Number(ev.key);
   if (n >= 1 && n <= TABS.length) showTab(TABS[n - 1].id);
 });
@@ -92,14 +117,22 @@ function renderHome(push = true): void {
       'section',
       { class: 'home' },
       h('h1', {}, 'Get the key points of a YouTube video'),
-      h('p', { class: 'lede' }, 'Paste a link to a public video. You get a summary, its chapters, a map of the ideas, and the claims it makes, each linked to the moment in the video.'),
+      h(
+        'p',
+        { class: 'lede' },
+        'Paste a link and its transcript to get a summary, chapters, a map of the ideas, and the claims it makes, each linked to the moment in the video.',
+      ),
       form,
       h(
         'p',
         { class: 'setup' },
         ...(store.getApiKey()
-          ? []
-          : ['It uses your own free Gemini key from Google. ', h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, 'Add your key'), ' or ']),
+          ? ['Connected to TAMU AI (prefers Opus 5.6 or 5.5). ']
+          : [
+              'Uses your own TAMU AI key (prefers Opus 5.6 or 5.5). ',
+              h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, 'Add your key'),
+              ' or ',
+            ]),
         h('button', { type: 'button', class: 'link', onclick: openDemo }, store.getApiKey() ? 'Open a sample' : 'open a sample first'),
         '.',
       ),
@@ -145,27 +178,16 @@ function open(videoId: string, start: number, push = true): void {
     openDemo();
     return;
   }
-  const infoPromise = s.player.load(videoId, start);
+  s.infoPromise = s.player.load(videoId, start).then((info) => {
+    s.latestInfo = info;
+    return info;
+  });
 
   if (saved) {
     show(s, saved.explainer, `Made with ${saved.model} on ${new Date(saved.createdAt).toLocaleDateString()}.`);
     return;
   }
-  if (!store.getApiKey()) {
-    pendingVideo = { id: videoId, start };
-    s.pane.replaceChildren(
-      h(
-        'div',
-        { class: 'card notice' },
-        h('h2', {}, 'Add a Gemini key first'),
-        h('p', {}, 'Google’s Gemini does the watching, using your own free key. You add it once and it stays in this browser.'),
-        h('button', { type: 'button', class: 'primary', onclick: () => openSettings() }, 'Add Gemini key'),
-        h('button', { type: 'button', class: 'ghost', onclick: openDemo }, 'Try the sample instead'),
-      ),
-    );
-    return;
-  }
-  void generate(s, infoPromise);
+  renderTranscriptForm(s);
 }
 
 function openDemo(): void {
@@ -178,37 +200,250 @@ function openDemo(): void {
   show(s, DEMO_EXPLAINER, 'This is a sample, written by hand. Paste another link to do the same for any public video.');
 }
 
-async function generate(s: Session, infoPromise: Promise<{ duration: number; title: string }>): Promise<void> {
+function keyBadgeText(): string {
+  if (!store.getApiKey()) return 'No TAMU key added yet';
+  const savedModel = store.getModel();
+  return savedModel ? `TAMU AI · ${savedModel}` : 'TAMU AI · Auto (Opus 5.6 or 5.5)';
+}
+
+function renderTranscriptForm(s: Session, errorMessage = ''): void {
+  const transcriptInput = h('textarea', {
+    id: 'transcript-input',
+    class: 'transcript-input',
+    rows: 10,
+    placeholder: 'Paste the transcript or captions here (YouTube timestamps, .srt, .vtt, or plain text)…',
+  }) as HTMLTextAreaElement;
+  transcriptInput.value = s.draftTranscript;
+
+  const notesInput = h('textarea', {
+    id: 'notes-input',
+    class: 'notes-input',
+    rows: 3,
+    maxlength: MAX_NOTES_CHARS,
+    placeholder: 'Optional: describe slides, code, diagrams, or charts shown on screen.',
+  }) as HTMLTextAreaElement;
+  notesInput.value = s.draftNotes;
+
+  const fileInput = h('input', {
+    id: 'transcript-file',
+    type: 'file',
+    accept: '.txt,.srt,.vtt,text/plain,text/vtt',
+    class: 'sr-only',
+  }) as HTMLInputElement;
+
+  const localError = h('p', { class: 'form-error transcript-error', role: 'alert', hidden: !errorMessage }, errorMessage);
+  const copyStatus = h('p', { class: 'copy-status fine', role: 'status' });
+  const manualPrompt = h('textarea', {
+    class: 'manual-prompt',
+    rows: 5,
+    readonly: true,
+    'aria-label': 'TAMU Chat prompt',
+    hidden: true,
+  }) as HTMLTextAreaElement;
+
+  const keyBadge = h('span', { class: 'model-pill' }, keyBadgeText());
+  s.keyBadge = keyBadge;
+
+  const setError = (msg: string) => {
+    localError.textContent = msg;
+    localError.hidden = !msg;
+  };
+
+  transcriptInput.addEventListener('input', () => {
+    s.draftTranscript = transcriptInput.value;
+    if (!localError.hidden) setError('');
+  });
+  notesInput.addEventListener('input', () => {
+    s.draftNotes = notesInput.value;
+  });
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Choose a transcript file under 5 MB.');
+      fileInput.value = '';
+      return;
+    }
+    void file.text().then(
+      (content) => {
+        s.draftTranscript = content;
+        transcriptInput.value = content;
+        setError('');
+        copyStatus.textContent = `Loaded ${file.name}.`;
+      },
+      () => setError('Could not read that file.'),
+    );
+    fileInput.value = '';
+  });
+
+  const submitForm = h(
+    'form',
+    {
+      class: 'transcript-form',
+      onsubmit: (ev: Event) => {
+        ev.preventDefault();
+        s.draftTranscript = transcriptInput.value;
+        s.draftNotes = notesInput.value;
+        if (!parseTranscript(s.draftTranscript).text) {
+          setError('Paste a transcript or upload a .txt, .srt, or .vtt file first.');
+          transcriptInput.focus();
+          return;
+        }
+        if (!store.getApiKey()) {
+          setError('Add your TAMU AI key to run it here, or use Copy prompt below.');
+          openSettings();
+          return;
+        }
+        setError('');
+        void generate(s);
+      },
+    },
+    h('h2', {}, 'Add the video transcript'),
+    h(
+      'p',
+      { class: 'fine' },
+      'On YouTube, expand the description, select ',
+      h('strong', {}, 'Show transcript'),
+      ', and copy it here. You can also upload a ',
+      h('code', {}, '.txt'),
+      ', ',
+      h('code', {}, '.srt'),
+      ', or ',
+      h('code', {}, '.vtt'),
+      ' file.',
+    ),
+    h('label', { for: 'transcript-input', class: 'sr-only' }, 'Video transcript'),
+    transcriptInput,
+    h(
+      'div',
+      { class: 'file-row' },
+      h('label', { for: 'transcript-file', class: 'ghost file-btn' }, 'Upload .txt / .srt / .vtt'),
+      fileInput,
+      keyBadge,
+      h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, store.getApiKey() ? 'Key & model' : 'Add TAMU key'),
+    ),
+    h(
+      'details',
+      { class: 'notes-details', open: Boolean(s.draftNotes) },
+      h('summary', {}, 'Optional: notes about what is on screen'),
+      h('label', { for: 'notes-input', class: 'sr-only' }, 'Notes about what is on screen'),
+      notesInput,
+    ),
+    localError,
+    h(
+      'div',
+      { class: 'actions-row' },
+      h('button', { type: 'submit', class: 'primary' }, 'Explain with TAMU AI'),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'ghost',
+          onclick: () => {
+            s.draftTranscript = transcriptInput.value;
+            s.draftNotes = notesInput.value;
+            const prompt = handoffPrompt({
+              videoId: s.videoId,
+              playerTitle: s.latestInfo.title,
+              durationSeconds: s.latestInfo.duration,
+              transcript: s.draftTranscript,
+              notes: s.draftNotes,
+            });
+            void copyText(prompt).then((ok) => {
+              if (ok) {
+                copyStatus.textContent = 'Copied. Paste the prompt into TAMU Chat.';
+                manualPrompt.hidden = true;
+              } else {
+                manualPrompt.value = prompt;
+                manualPrompt.hidden = false;
+                manualPrompt.select();
+                copyStatus.textContent = 'Select and copy the prompt below.';
+              }
+            });
+          },
+        },
+        'Copy prompt',
+      ),
+      h(
+        'a',
+        { class: 'link handoff-link', href: TAMU_CHAT_URL, target: '_blank', rel: 'noopener noreferrer' },
+        'Open TAMU Chat',
+      ),
+      h('button', { type: 'button', class: 'link', onclick: openDemo }, 'Try the sample'),
+    ),
+    copyStatus,
+    manualPrompt,
+  );
+
+  s.pane.replaceChildren(h('div', { class: 'card transcript-card' }, submitForm));
+}
+
+async function generate(s: Session): Promise<void> {
   const started = Date.now();
   const elapsed = h('span', { class: 'elapsed' }, '0s');
-  const step = h('p', { class: 'step' }, 'Loading the video…');
+  const step = h('p', { class: 'step' }, 'Connecting to TAMU AI…');
   const cancel = h('button', { type: 'button', class: 'ghost', onclick: () => s.abort?.abort() }, 'Cancel');
-  s.pane.replaceChildren(h('div', { class: 'card loading', 'aria-live': 'polite' }, h('div', { class: 'spinner', 'aria-hidden': 'true' }), step, h('p', { class: 'fine' }, 'Gemini watches the whole video, so this usually takes 20 to 90 seconds. ', elapsed), cancel));
+  s.pane.replaceChildren(
+    h(
+      'div',
+      { class: 'card loading', 'aria-live': 'polite' },
+      h('div', { class: 'spinner', 'aria-hidden': 'true' }),
+      step,
+      h('p', { class: 'fine' }, 'TAMU AI is reading the transcript and building the explainer. ', elapsed),
+      cancel,
+    ),
+  );
   const timer = window.setInterval(() => (elapsed.textContent = `${Math.round((Date.now() - started) / 1000)}s`), 1000);
 
   s.abort = new AbortController();
+  const apiKey = store.getApiKey();
   try {
-    const [info, model] = await Promise.all([infoPromise, pickModel(store.getApiKey(), store.getModel())]);
-    if (info.duration > 3 * 3600) {
-      throw new GeminiError('video', `This video is ${formatTimestamp(info.duration)} long. The free tier handles up to about 3 hours per video.`);
-    }
-    step.textContent = info.title ? `Gemini is watching “${info.title}”…` : 'Gemini is watching the video…';
-    const explainer = await analyzeVideo({ apiKey: store.getApiKey(), videoId: s.videoId, model, durationSeconds: info.duration, playerTitle: info.title, signal: s.abort.signal });
+    const [info, model] = await Promise.all([
+      s.infoPromise ?? Promise.resolve(s.latestInfo),
+      pickModel(apiKey, store.getModel(), undefined, s.abort.signal),
+    ]);
+    s.latestInfo = info;
+    step.textContent = info.title ? `${model} is reading “${info.title}”…` : `${model} is reading the transcript…`;
+    const explainer = await analyzeVideo({
+      apiKey,
+      videoId: s.videoId,
+      model,
+      durationSeconds: info.duration,
+      playerTitle: info.title,
+      transcript: s.draftTranscript,
+      notes: s.draftNotes,
+      signal: s.abort.signal,
+    });
     if (!explainer.title && info.title) explainer.title = info.title;
     store.saveResult({ videoId: s.videoId, model, createdAt: Date.now(), explainer });
     if (session === s) show(s, explainer, `Made with ${model} in ${Math.round((Date.now() - started) / 1000)}s.`);
   } catch (err) {
     if (session !== s) return;
     if (err instanceof DOMException && err.name === 'AbortError') {
-      s.pane.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'Stopped.'), h('button', { type: 'button', class: 'primary', onclick: () => open(s.videoId, 0, false) }, 'Try again')));
+      renderTranscriptForm(s, 'Stopped. Your transcript is still here.');
       return;
     }
-    const e = err instanceof GeminiError ? err : new GeminiError('other', err instanceof Error ? err.message : String(err));
+    const e = err instanceof TamuError ? err : new TamuError('other', err instanceof Error ? err.message : String(err));
     const fix =
       e.kind === 'key' || e.kind === 'model'
         ? h('button', { type: 'button', class: 'primary', onclick: () => openSettings() }, e.kind === 'key' ? 'Fix key' : 'Pick another model')
-        : h('button', { type: 'button', class: 'primary', onclick: () => open(s.videoId, 0, false) }, 'Try again');
-    s.pane.replaceChildren(h('div', { class: 'card error', role: 'alert' }, h('h2', {}, 'That did not work'), h('p', {}, e.message), fix, h('button', { type: 'button', class: 'ghost', onclick: openDemo }, 'See the sample')));
+        : h('button', { type: 'button', class: 'primary', onclick: () => void generate(s) }, 'Try again');
+    s.pane.replaceChildren(
+      h(
+        'div',
+        { class: 'card error', role: 'alert' },
+        h('h2', {}, 'That did not work'),
+        h('p', {}, e.message),
+        h(
+          'div',
+          { class: 'actions-row' },
+          fix,
+          h('button', { type: 'button', class: 'ghost', onclick: () => renderTranscriptForm(s) }, 'Edit transcript'),
+          h('button', { type: 'button', class: 'ghost', onclick: openDemo }, 'See the sample'),
+        ),
+      ),
+    );
   } finally {
     window.clearInterval(timer);
   }
@@ -234,6 +469,8 @@ function mountShell(videoId: string, isDemo: boolean): Session {
     tab: 'overview',
     follow: true,
     player: new VideoPlayer(playerHost),
+    infoPromise: null,
+    latestInfo: { duration: 0, title: '' },
     setTime: () => {},
     activeChapter: -1,
     abort: null,
@@ -242,12 +479,16 @@ function mountShell(videoId: string, isDemo: boolean): Session {
     nowEl,
     timelineHost,
     isDemo,
+    draftTranscript: '',
+    draftNotes: '',
+    keyBadge: null,
   };
   return session;
 }
 
 function show(s: Session, explainer: Explainer, note: string): void {
   s.explainer = explainer;
+  s.keyBadge = null;
   const seek = (t: number) => s.player.seek(t);
   const timeline = renderTimeline(explainer, seek);
   s.setTime = timeline.setTime;
@@ -353,18 +594,17 @@ function initSettings(): void {
   document.getElementById('check-key')?.addEventListener('click', () => void checkKey());
   document.getElementById('forget-key')?.addEventListener('click', () => {
     store.setApiKey('');
+    store.setModel('');
     keyInput.value = '';
+    fillModels([]);
     keyStatus.textContent = 'Key removed from this browser.';
+    if (session?.keyBadge) session.keyBadge.textContent = keyBadgeText();
   });
   settings.addEventListener('close', () => {
     if (settings.returnValue === 'cancel') return;
     store.setApiKey(keyInput.value);
     store.setModel(modelSelect.value);
-    if (pendingVideo && store.getApiKey()) {
-      const next = pendingVideo;
-      pendingVideo = null;
-      open(next.id, next.start, false);
-    }
+    if (session?.keyBadge) session.keyBadge.textContent = keyBadgeText();
   });
   settings.addEventListener('cancel', () => (settings.returnValue = 'cancel'));
 }
@@ -388,7 +628,9 @@ async function checkKey(quiet = false): Promise<void> {
   try {
     const models = await listModels(key);
     fillModels(models);
-    keyStatus.textContent = models.length ? 'Key works.' : 'This key has no Gemini model that can watch videos.';
+    const chosen = store.getModel();
+    const active = chosen && models.some((m) => m.id === chosen) ? chosen : selectPreferredModel(models.map((m) => m.id));
+    keyStatus.textContent = models.length ? `Key works. Using ${active}.` : 'TAMU returned no chat models for this account.';
   } catch (err) {
     keyStatus.textContent = err instanceof Error ? err.message : 'Could not check the key.';
   }
@@ -397,12 +639,21 @@ async function checkKey(quiet = false): Promise<void> {
 function fillModels(models: ModelOption[]): void {
   const current = store.getModel();
   modelSelect.replaceChildren(
-    h('option', { value: '', selected: !models.some((m) => m.id === current) }, 'Newest Flash model'),
+    h('option', { value: '', selected: !models.some((m) => m.id === current) }, 'Auto (Opus 5.6 or 5.5)'),
     ...models.map((m) => h('option', { value: m.id, selected: m.id === current }, m.label)),
   );
 }
 
 /* ---------------- helpers ---------------- */
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function showFormError(message: string): void {
   formError.textContent = message;

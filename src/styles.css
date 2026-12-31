@@ -227,3 +227,34 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   .home .url-form { flex-direction: column; }
   .home .url-form button { min-height: 50px; }
 }
+
+/* ---------- transcript input ---------- */
+.transcript-card { justify-items: stretch; }
+.transcript-form { display: grid; gap: 0.75rem; }
+.transcript-form h2 { margin: 0; }
+.transcript-input, .notes-input, .manual-prompt {
+  width: 100%;
+  resize: vertical;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+}
+.transcript-input { min-height: 190px; }
+.file-row { display: flex; flex-wrap: wrap; gap: 0.65rem 0.9rem; align-items: center; }
+.file-btn { display: inline-flex; align-items: center; padding: 0.4rem 0.9rem; font-size: 0.9rem; }
+.model-pill { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+.notes-details { border-top: 1px solid var(--line); padding-top: 0.6rem; }
+.notes-details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.notes-details[open] summary { margin-bottom: 0.5rem; }
+.actions-row { display: flex; flex-wrap: wrap; gap: 0.65rem 0.9rem; align-items: center; }
+.handoff-link { font-size: 0.92rem; }
+.transcript-error { margin: 0; padding: 0; max-width: none; }
+.copy-status { margin: 0; min-height: 1.2em; }
+.manual-prompt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; }
+@media (max-width: 600px) {
+  .model-pill { margin-left: 0; width: 100%; }
+}

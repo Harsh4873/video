@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Help - Video</title>
-<meta name="description" content="How to use Video to get the key points of a YouTube video.">
+<meta name="description" content="How to use Video to get the key points of a YouTube video with TAMU AI.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/video/favicon.png">
 <style>
@@ -29,20 +29,20 @@ footer{margin-top:44px;padding-top:18px;padding-bottom:40px;border-top:1px solid
 <header><a href="/video/">Back to Video</a></header>
 <main>
 <h1>Using Video</h1>
-<p class="intro">Paste a YouTube link and read what’s in the video before you watch it.</p>
+<p class="intro">Paste a YouTube link and its transcript to read what’s in the video before you watch it.</p>
 <section id="before-you-start">
 <h2>Before you start</h2>
 <ul>
-<li>You need a free Gemini key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>. Press the gear and paste it once.</li>
-<li>The key stays in your browser and is sent only to Google. On the free tier, Google may use what you send to improve its products.</li>
-<li>No key yet? Open the sample from the first screen.</li>
+<li>Connect your personal TAMU AI key from <a href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/">TAMU AI docs</a>. Press the gear and paste it once. The app picks Opus 5.6 or 5.5 automatically when your account has one.</li>
+<li>The key stays in your browser and is sent only to <code>chat-api.tamu.ai</code>. Transcripts and notes you submit are sent to TAMU AI.</li>
+<li>No key yet? Open the sample from the first screen, or use <strong>Copy prompt</strong> to paste into <a href="https://tamu.ai/">TAMU Chat</a>.</li>
 </ul>
 </section>
 <section id="what-you-get">
 <h2>What you get</h2>
 <ul>
 <li><strong>Summary</strong>: the point of the video, the key points, and its chapters.</li>
-<li><strong>Chapters</strong>: what each part says and what was on screen.</li>
+<li><strong>Chapters</strong>: what each part says, plus any on-screen details mentioned in the transcript or your notes.</li>
 <li><strong>Idea map</strong>: the main ideas in the order they come up, and how they connect.</li>
 <li><strong>Claims</strong>: numbers, facts, opinions and predictions. Press a time to hear it for yourself.</li>
 <li>Press any time to jump there in the video. <strong>Follow along</strong> keeps your place while it plays.</li>
@@ -51,9 +51,9 @@ footer{margin-top:44px;padding-top:18px;padding-bottom:40px;border-top:1px solid
 <section id="good-to-know">
 <h2>Good to know</h2>
 <ul>
-<li>It takes 20 to 90 seconds because the whole video is watched. The result is kept in your browser, so opening it again is instant.</li>
+<li>Because TAMU AI reads the transcript rather than watching video frames, open the video on YouTube, expand the description, select <strong>Show transcript</strong>, and paste it in (or upload a <code>.txt</code>, <code>.srt</code>, or <code>.vtt</code> file).</li>
+<li>Results are saved in your browser, so reopening a video is instant.</li>
 <li>The summary is written by AI and can be wrong. Check anything that matters against the video.</li>
-<li>Only public YouTube videos work. Very long videos can go over Google’s free limit.</li>
 <li>Keys 1 to 4 switch between the four tabs.</li>
 </ul>
 </section>
