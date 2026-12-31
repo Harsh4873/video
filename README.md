@@ -15,9 +15,9 @@ Live at [harsh.bet/video](https://harsh.bet/video/).
 
 The page is static. Paste the transcript from YouTube (or upload a `.txt`, `.srt`, or `.vtt` file) and the browser sends it straight to TAMU AI (`https://chat-api.tamu.ai/openai`), matching `harsh.bet/research/`. Nothing is scraped from YouTube and there is no backend.
 
-Each visitor uses their own personal TAMU AI key ([how to get a key](https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/)). The key is stored only in that browser's `localStorage` and is sent only to `chat-api.tamu.ai`. No key lives in this repository. The app asks TAMU AI which models the key can use and prefers Opus 5.6, then Opus 5.5, then the highest available Opus model unless the visitor chose another.
+Each visitor uses their own personal TAMU AI key ([how to get a key](https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/)). Signed in with Google Sync (shared Firebase `pickledgerpro` owner vault), the key syncs through `recall_credentials/{uid}` alongside `harsh.bet/research/` across devices. Signed out, the key stays in the current tab only. Requests go straight to `chat-api.tamu.ai` and prefer Opus 5.6, then Opus 5.5, then the highest available Opus model unless another model is chosen.
 
-Without a key, **Copy prompt** copies the formatted prompt and transcript to paste into [TAMU Chat](https://tamu.ai/).
+Use **Paste transcript**, drag and drop a `.txt`, `.srt`, or `.vtt` file, or install the built-in **Copy YouTube Transcript** bookmarklet to grab transcripts in one click without running a paid backend proxy. Without a key, **Copy prompt** copies the formatted prompt and transcript to paste into [TAMU Chat](https://tamu.ai/).
 
 Results are cached in `localStorage` per video, so reopening a video is instant.
 

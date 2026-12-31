@@ -10,12 +10,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --test src/youtube.test.ts src/model.test.ts src/tamu.test.ts src/graph.test.ts src/demo.test.ts src/store.test.ts",
+    "test": "node --experimental-strip-types --no-warnings --test src/youtube.test.ts src/model.test.ts src/tamu.test.ts src/graph.test.ts src/demo.test.ts src/store.test.ts src/owner-vault.test.ts src/credential-store.test.ts",
     "preview": "vite preview"
   },
   "devDependencies": {
     "@types/node": "^22.20.4",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
+  },
+  "dependencies": {
+    "firebase": "^12.19.0"
   }
 }

@@ -1,4 +1,6 @@
 import './styles.css';
+import type { AuthState } from './cloud.ts';
+import type { CredentialStore } from './credential-store.ts';
 import { DEMO_EXPLAINER, DEMO_VIDEO_ID } from './demo.ts';
 import { h } from './dom.ts';
 import { chapterAt, type Explainer } from './model.ts';
@@ -17,7 +19,10 @@ import {
   TamuError,
   type ModelOption,
 } from './tamu.ts';
-import { formatTimestamp, parseStartSeconds, parseVideoId, thumbnailUrl } from './youtube.ts';
+import { fetchYouTubeTitle, formatTimestamp, parseStartSeconds, parseVideoId, thumbnailUrl, watchUrl } from './youtube.ts';
+
+const LEGACY_KEY_SLOT = 'video.tamuApiKey';
+const TRANSCRIPT_BOOKMARKLET = `javascript:(async()=>{const g=()=>[...document.querySelectorAll('ytd-transcript-segment-renderer')].map(e=>((e.querySelector('.segment-timestamp')?.textContent||'').trim()+'\\n'+(e.querySelector('.segment-text')?.textContent||'').trim())).filter(Boolean).join('\\n');let t=g();if(!t){document.querySelector('ytd-video-description-transcript-section-renderer button,button[aria-label*="transcript" i]')?.click();for(let i=0;i<16&&!(t=g());i++)await new Promise(r=>setTimeout(r,250));}if(!t){alert('No transcript found. Expand the description and select Show transcript first.');return;}try{await navigator.clipboard.writeText(t);}catch{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove();}alert('Transcript copied. Paste it into harsh.bet/video.');})()`;
 
 const store = createStore(safeLocalStorage());
 const app = document.getElementById('app') as HTMLElement;
@@ -28,6 +33,10 @@ const settings = document.getElementById('settings') as HTMLDialogElement;
 const keyInput = document.getElementById('key-input') as HTMLInputElement;
 const modelSelect = document.getElementById('model-select') as HTMLSelectElement;
 const keyStatus = document.getElementById('key-status') as HTMLParagraphElement;
+const syncStatusEl = document.getElementById('sync-status') as HTMLParagraphElement;
+const syncAuthBtn = document.getElementById('sync-auth-btn') as HTMLButtonElement;
+const forgetKeyBtn = document.getElementById('forget-key') as HTMLButtonElement;
+const saveKeyBtn = document.getElementById('save-key') as HTMLButtonElement;
 
 const TABS = [
   { id: 'overview', label: 'Summary' },
@@ -56,14 +65,144 @@ interface Session {
   draftTranscript: string;
   draftNotes: string;
   keyBadge: HTMLElement | null;
+  keyActionBtn: HTMLButtonElement | null;
 }
 
 let session: Session | null = null;
 let ticker = 0;
 
+/* ---------------- shared account & TAMU key state ---------------- */
+
+let currentApiKey = readLegacyKey();
+let savedInAccount = false;
+let accountStore: CredentialStore | null = null;
+let accountState: AuthState['state'] = 'connecting';
+let accountEmail = '';
+let accountError = '';
+let syncBusy = false;
+let authRevision = 0;
+let cloudModulePromise: Promise<typeof import('./cloud.ts')> | null = null;
+
+function loadCloud() {
+  if (!cloudModulePromise) cloudModulePromise = import('./cloud.ts');
+  return cloudModulePromise;
+}
+
+function readLegacyKey(): string {
+  try {
+    return window.localStorage.getItem(LEGACY_KEY_SLOT)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function clearLegacyKey(): void {
+  try {
+    window.localStorage.removeItem(LEGACY_KEY_SLOT);
+  } catch {
+    // Storage may be unavailable.
+  }
+}
+
+function refreshConnectionUi(): void {
+  if (session?.keyBadge) session.keyBadge.textContent = keyBadgeText();
+  if (session?.keyActionBtn) session.keyActionBtn.textContent = currentApiKey ? 'Key & model' : 'Add TAMU key';
+  forgetKeyBtn.textContent = accountStore ? 'Disconnect and remove saved key' : 'Disconnect';
+  saveKeyBtn.textContent = accountStore ? 'Connect & save' : 'Save';
+  if (accountState === 'connecting') {
+    syncStatusEl.textContent = 'Checking Google Sync…';
+    syncAuthBtn.hidden = true;
+  } else if (accountState === 'signed-in') {
+    syncStatusEl.textContent = savedInAccount
+      ? `Synced via ${accountEmail || 'your Google account'} (shared with harsh.bet/research).`
+      : `Signed in as ${accountEmail || 'your Google account'}. Paste your TAMU key to sync across devices.`;
+    syncAuthBtn.hidden = false;
+    syncAuthBtn.textContent = 'Sign out';
+  } else if (accountState === 'error') {
+    syncStatusEl.textContent = accountError || 'Google Sync is unavailable right now.';
+    syncAuthBtn.hidden = false;
+    syncAuthBtn.textContent = accountEmail ? 'Sign out' : 'Sign in with Google';
+  } else {
+    syncStatusEl.textContent = 'Signed out. Sign in with Google to sync your TAMU key across devices and with harsh.bet/research.';
+    syncAuthBtn.hidden = false;
+    syncAuthBtn.textContent = 'Sign in with Google';
+  }
+  const setupNote = document.getElementById('home-setup-note');
+  if (setupNote) renderHomeSetup(setupNote);
+}
+
+async function restoreAccountKey(targetStore: CredentialStore, rev: number): Promise<void> {
+  syncBusy = true;
+  try {
+    const remoteKey = await targetStore.read();
+    if (rev !== authRevision || accountStore !== targetStore) return;
+    if (remoteKey) {
+      currentApiKey = remoteKey;
+      savedInAccount = true;
+      clearLegacyKey();
+      if (settings.open && !keyInput.value.trim()) keyInput.value = remoteKey;
+    } else if (currentApiKey) {
+      await targetStore.save(currentApiKey);
+      if (rev !== authRevision || accountStore !== targetStore) return;
+      savedInAccount = true;
+      clearLegacyKey();
+    } else {
+      currentApiKey = '';
+      savedInAccount = false;
+    }
+    refreshConnectionUi();
+  } catch (error) {
+    if (rev !== authRevision || accountStore !== targetStore) return;
+    accountError = error instanceof Error ? error.message : 'Could not restore the saved TAMU key.';
+    keyStatus.textContent = accountError;
+    refreshConnectionUi();
+  } finally {
+    if (rev === authRevision) syncBusy = false;
+  }
+}
+
+function initAccountSync(): void {
+  void loadCloud()
+    .then(({ startAccountSync }) => {
+      startAccountSync((next) => {
+        const prevStore = accountStore;
+        const rev = ++authRevision;
+        accountState = next.state;
+        accountEmail = next.email;
+        accountError = next.error;
+        accountStore = next.store;
+        if (next.state === 'signed-in' && next.store) {
+          refreshConnectionUi();
+          void restoreAccountKey(next.store, rev);
+        } else if (next.state === 'signed-out') {
+          if (prevStore) {
+            currentApiKey = '';
+            savedInAccount = false;
+            keyInput.value = '';
+          }
+          refreshConnectionUi();
+        } else {
+          refreshConnectionUi();
+        }
+      });
+    })
+    .catch(() => {
+      accountState = 'error';
+      accountError = 'Could not load Google Sync.';
+      refreshConnectionUi();
+    });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !accountStore || syncBusy) return;
+    if (currentApiKey && !savedInAccount) return;
+    void restoreAccountKey(accountStore, authRevision);
+  });
+}
+
 /* ---------------- start ---------------- */
 
 initSettings();
+initAccountSync();
 const initial = parseVideoId(new URLSearchParams(location.search).get('v') ?? '');
 if (initial) open(initial, 0, false);
 else renderHome(false);
@@ -108,10 +247,26 @@ function dockForm(): void {
   document.querySelector('.top .docs-link')?.before(form);
 }
 
+function renderHomeSetup(target: HTMLElement): void {
+  target.replaceChildren(
+    ...(currentApiKey
+      ? [savedInAccount ? 'Connected to TAMU AI (synced across devices, prefers Opus 5.6 or 5.5). ' : 'Connected to TAMU AI for this tab (prefers Opus 5.6 or 5.5). ']
+      : [
+          'Uses your own TAMU AI key (prefers Opus 5.6 or 5.5). ',
+          h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, 'Add your key'),
+          ' or ',
+        ]),
+    h('button', { type: 'button', class: 'link', onclick: openDemo }, currentApiKey ? 'Open a sample' : 'open a sample first'),
+    '.',
+  );
+}
+
 function renderHome(push = true): void {
   teardown();
   if (push && location.search) history.pushState(null, '', location.pathname);
   const recent = store.recent();
+  const setupNote = h('p', { class: 'setup', id: 'home-setup-note' });
+  renderHomeSetup(setupNote);
   app.replaceChildren(
     h(
       'section',
@@ -123,19 +278,7 @@ function renderHome(push = true): void {
         'Paste a link and its transcript to get a summary, chapters, a map of the ideas, and the claims it makes, each linked to the moment in the video.',
       ),
       form,
-      h(
-        'p',
-        { class: 'setup' },
-        ...(store.getApiKey()
-          ? ['Connected to TAMU AI (prefers Opus 5.6 or 5.5). ']
-          : [
-              'Uses your own TAMU AI key (prefers Opus 5.6 or 5.5). ',
-              h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, 'Add your key'),
-              ' or ',
-            ]),
-        h('button', { type: 'button', class: 'link', onclick: openDemo }, store.getApiKey() ? 'Open a sample' : 'open a sample first'),
-        '.',
-      ),
+      setupNote,
       recent.length
         ? h(
             'div',
@@ -170,15 +313,17 @@ function open(videoId: string, start: number, push = true): void {
   const url = `${location.pathname}?v=${videoId}`;
   if (push && location.search !== `?v=${videoId}`) history.pushState(null, '', url);
   dockForm();
-  urlInput.value = `https://www.youtube.com/watch?v=${videoId}`;
+  urlInput.value = watchUrl(videoId);
 
   const s = mountShell(videoId, false);
   const saved = store.getResult(videoId);
-  if (!saved && videoId === DEMO_VIDEO_ID && !store.getApiKey()) {
+  if (!saved && videoId === DEMO_VIDEO_ID && !currentApiKey) {
     openDemo();
     return;
   }
-  s.infoPromise = s.player.load(videoId, start).then((info) => {
+  const oembedPromise = fetchYouTubeTitle(videoId);
+  s.infoPromise = Promise.all([s.player.load(videoId, start), oembedPromise]).then(([playerInfo, oembedTitle]) => {
+    const info = { duration: playerInfo.duration, title: playerInfo.title || oembedTitle };
     s.latestInfo = info;
     return info;
   });
@@ -194,16 +339,17 @@ function openDemo(): void {
   teardown();
   if (location.search !== `?v=${DEMO_VIDEO_ID}`) history.pushState(null, '', `${location.pathname}?v=${DEMO_VIDEO_ID}`);
   dockForm();
-  urlInput.value = `https://www.youtube.com/watch?v=${DEMO_VIDEO_ID}`;
+  urlInput.value = watchUrl(DEMO_VIDEO_ID);
   const s = mountShell(DEMO_VIDEO_ID, true);
   void s.player.load(DEMO_VIDEO_ID, 0);
   show(s, DEMO_EXPLAINER, 'This is a sample, written by hand. Paste another link to do the same for any public video.');
 }
 
 function keyBadgeText(): string {
-  if (!store.getApiKey()) return 'No TAMU key added yet';
+  if (!currentApiKey) return 'No TAMU key added yet';
   const savedModel = store.getModel();
-  return savedModel ? `TAMU AI · ${savedModel}` : 'TAMU AI · Auto (Opus 5.6 or 5.5)';
+  const scope = savedInAccount ? 'synced' : 'this tab';
+  return savedModel ? `TAMU AI (${scope}) · ${savedModel}` : `TAMU AI (${scope}) · Auto Opus 5.6/5.5`;
 }
 
 function renderTranscriptForm(s: Session, errorMessage = ''): void {
@@ -211,7 +357,7 @@ function renderTranscriptForm(s: Session, errorMessage = ''): void {
     id: 'transcript-input',
     class: 'transcript-input',
     rows: 10,
-    placeholder: 'Paste the transcript or captions here (YouTube timestamps, .srt, .vtt, or plain text)…',
+    placeholder: 'Paste the transcript or captions here, or drop a .txt, .srt, or .vtt file…',
   }) as HTMLTextAreaElement;
   transcriptInput.value = s.draftTranscript;
 
@@ -242,27 +388,22 @@ function renderTranscriptForm(s: Session, errorMessage = ''): void {
   }) as HTMLTextAreaElement;
 
   const keyBadge = h('span', { class: 'model-pill' }, keyBadgeText());
+  const keyActionBtn = h(
+    'button',
+    { type: 'button', class: 'link', onclick: () => openSettings() },
+    currentApiKey ? 'Key & model' : 'Add TAMU key',
+  ) as HTMLButtonElement;
   s.keyBadge = keyBadge;
+  s.keyActionBtn = keyActionBtn;
 
   const setError = (msg: string) => {
     localError.textContent = msg;
     localError.hidden = !msg;
   };
 
-  transcriptInput.addEventListener('input', () => {
-    s.draftTranscript = transcriptInput.value;
-    if (!localError.hidden) setError('');
-  });
-  notesInput.addEventListener('input', () => {
-    s.draftNotes = notesInput.value;
-  });
-
-  fileInput.addEventListener('change', () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
+  const loadFile = (file: File) => {
     if (file.size > 5 * 1024 * 1024) {
       setError('Choose a transcript file under 5 MB.');
-      fileInput.value = '';
       return;
     }
     void file.text().then(
@@ -274,8 +415,70 @@ function renderTranscriptForm(s: Session, errorMessage = ''): void {
       },
       () => setError('Could not read that file.'),
     );
+  };
+
+  transcriptInput.addEventListener('input', () => {
+    s.draftTranscript = transcriptInput.value;
+    if (!localError.hidden) setError('');
+  });
+  transcriptInput.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    transcriptInput.classList.add('is-dragging');
+  });
+  transcriptInput.addEventListener('dragleave', () => transcriptInput.classList.remove('is-dragging'));
+  transcriptInput.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    transcriptInput.classList.remove('is-dragging');
+    const file = ev.dataTransfer?.files?.[0];
+    if (file) loadFile(file);
+  });
+  notesInput.addEventListener('input', () => {
+    s.draftNotes = notesInput.value;
+  });
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (file) loadFile(file);
     fileInput.value = '';
   });
+
+  const pasteBtn = h(
+    'button',
+    {
+      type: 'button',
+      class: 'ghost file-btn',
+      onclick: () => {
+        if (!navigator.clipboard?.readText) {
+          transcriptInput.focus();
+          copyStatus.textContent = 'Press Paste (Cmd/Ctrl+V) in the box above.';
+          return;
+        }
+        void navigator.clipboard.readText().then(
+          (text) => {
+            if (!text.trim()) {
+              copyStatus.textContent = 'Your clipboard is empty.';
+              return;
+            }
+            s.draftTranscript = text;
+            transcriptInput.value = text;
+            setError('');
+            copyStatus.textContent = 'Pasted from clipboard.';
+          },
+          () => {
+            transcriptInput.focus();
+            copyStatus.textContent = 'Clipboard access was blocked. Paste directly into the box.';
+          },
+        );
+      },
+    },
+    'Paste transcript',
+  );
+
+  const shortcutLink = h(
+    'a',
+    { class: 'ghost file-btn bookmarklet', href: TRANSCRIPT_BOOKMARKLET, title: 'Drag to your bookmarks bar' },
+    'Copy YouTube Transcript',
+  );
 
   const submitForm = h(
     'form',
@@ -290,7 +493,7 @@ function renderTranscriptForm(s: Session, errorMessage = ''): void {
           transcriptInput.focus();
           return;
         }
-        if (!store.getApiKey()) {
+        if (!currentApiKey) {
           setError('Add your TAMU AI key to run it here, or use Copy prompt below.');
           openSettings();
           return;
@@ -303,25 +506,51 @@ function renderTranscriptForm(s: Session, errorMessage = ''): void {
     h(
       'p',
       { class: 'fine' },
-      'On YouTube, expand the description, select ',
+      h('a', { href: watchUrl(s.videoId), target: '_blank', rel: 'noopener noreferrer' }, 'Open on YouTube'),
+      ', expand the description, select ',
       h('strong', {}, 'Show transcript'),
-      ', and copy it here. You can also upload a ',
-      h('code', {}, '.txt'),
-      ', ',
-      h('code', {}, '.srt'),
-      ', or ',
-      h('code', {}, '.vtt'),
-      ' file.',
+      ', and copy it here. YouTube blocks direct browser fetching and server proxies cost money, so pasting or dropping a file keeps this free.',
     ),
     h('label', { for: 'transcript-input', class: 'sr-only' }, 'Video transcript'),
     transcriptInput,
     h(
       'div',
       { class: 'file-row' },
+      pasteBtn,
       h('label', { for: 'transcript-file', class: 'ghost file-btn' }, 'Upload .txt / .srt / .vtt'),
       fileInput,
       keyBadge,
-      h('button', { type: 'button', class: 'link', onclick: () => openSettings() }, store.getApiKey() ? 'Key & model' : 'Add TAMU key'),
+      keyActionBtn,
+    ),
+    h(
+      'details',
+      { class: 'notes-details' },
+      h('summary', {}, '1-click shortcut from YouTube'),
+      h(
+        'p',
+        { class: 'fine' },
+        'Drag this button to your bookmarks bar. On any YouTube video tab, click it to open and copy the timestamped transcript, then click ',
+        h('strong', {}, 'Paste transcript'),
+        ' here.',
+      ),
+      h(
+        'div',
+        { class: 'file-row' },
+        shortcutLink,
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'link',
+            onclick: () => {
+              void copyText(TRANSCRIPT_BOOKMARKLET).then((ok) => {
+                copyStatus.textContent = ok ? 'Shortcut code copied.' : 'Drag the button to your bookmarks bar.';
+              });
+            },
+          },
+          'Copy shortcut code',
+        ),
+      ),
     ),
     h(
       'details',
@@ -397,7 +626,7 @@ async function generate(s: Session): Promise<void> {
   const timer = window.setInterval(() => (elapsed.textContent = `${Math.round((Date.now() - started) / 1000)}s`), 1000);
 
   s.abort = new AbortController();
-  const apiKey = store.getApiKey();
+  const apiKey = currentApiKey;
   try {
     const [info, model] = await Promise.all([
       s.infoPromise ?? Promise.resolve(s.latestInfo),
@@ -482,6 +711,7 @@ function mountShell(videoId: string, isDemo: boolean): Session {
     draftTranscript: '',
     draftNotes: '',
     keyBadge: null,
+    keyActionBtn: null,
   };
   return session;
 }
@@ -489,6 +719,7 @@ function mountShell(videoId: string, isDemo: boolean): Session {
 function show(s: Session, explainer: Explainer, note: string): void {
   s.explainer = explainer;
   s.keyBadge = null;
+  s.keyActionBtn = null;
   const seek = (t: number) => s.player.seek(t);
   const timeline = renderTimeline(explainer, seek);
   s.setTime = timeline.setTime;
@@ -591,27 +822,93 @@ function teardown(): void {
 function initSettings(): void {
   document.getElementById('settings-btn')?.addEventListener('click', () => openSettings());
   fillModels([]);
+  refreshConnectionUi();
+
+  syncAuthBtn.addEventListener('click', () => {
+    void (async () => {
+      syncAuthBtn.disabled = true;
+      try {
+        const cloud = await loadCloud();
+        if (accountState === 'signed-in' || (accountState === 'error' && accountEmail)) {
+          await cloud.signOutAccount();
+          keyStatus.textContent = 'Signed out.';
+        } else {
+          const message = await cloud.signInWithGoogle();
+          if (message) keyStatus.textContent = message;
+        }
+      } catch (err) {
+        keyStatus.textContent = err instanceof Error ? err.message : 'Google Sign-In failed.';
+      } finally {
+        syncAuthBtn.disabled = false;
+      }
+    })();
+  });
+
   document.getElementById('check-key')?.addEventListener('click', () => void checkKey());
-  document.getElementById('forget-key')?.addEventListener('click', () => {
-    store.setApiKey('');
-    store.setModel('');
-    keyInput.value = '';
-    fillModels([]);
-    keyStatus.textContent = 'Key removed from this browser.';
-    if (session?.keyBadge) session.keyBadge.textContent = keyBadgeText();
+  forgetKeyBtn.addEventListener('click', () => {
+    void (async () => {
+      try {
+        if (accountStore) await accountStore.remove();
+        currentApiKey = '';
+        savedInAccount = false;
+        clearLegacyKey();
+        store.setModel('');
+        keyInput.value = '';
+        fillModels([]);
+        keyStatus.textContent = accountStore ? 'Key removed from your Google account.' : 'Key cleared from this tab.';
+        refreshConnectionUi();
+      } catch (err) {
+        keyStatus.textContent = err instanceof Error ? err.message : 'Could not remove the saved key.';
+      }
+    })();
   });
-  settings.addEventListener('close', () => {
-    if (settings.returnValue === 'cancel') return;
-    store.setApiKey(keyInput.value);
-    store.setModel(modelSelect.value);
-    if (session?.keyBadge) session.keyBadge.textContent = keyBadgeText();
+
+  settings.addEventListener('submit', (ev) => {
+    const submitter = (ev as SubmitEvent).submitter;
+    if (submitter?.id !== 'save-key') return;
+    ev.preventDefault();
+    void saveSettings();
   });
-  settings.addEventListener('cancel', () => (settings.returnValue = 'cancel'));
+  settings.addEventListener('cancel', () => {
+    settings.returnValue = 'cancel';
+  });
+}
+
+async function saveSettings(): Promise<void> {
+  const trimmed = keyInput.value.trim();
+  store.setModel(modelSelect.value);
+  if (trimmed) {
+    if (/\s/.test(trimmed)) {
+      keyStatus.textContent = 'Enter your TAMU API key without spaces.';
+      return;
+    }
+    currentApiKey = trimmed;
+    if (accountStore) {
+      saveKeyBtn.disabled = true;
+      keyStatus.textContent = 'Saving to your Google account…';
+      try {
+        await accountStore.save(trimmed);
+        savedInAccount = true;
+        clearLegacyKey();
+      } catch (err) {
+        keyStatus.textContent = err instanceof Error ? err.message : 'Could not save the key to your Google account.';
+        saveKeyBtn.disabled = false;
+        return;
+      } finally {
+        saveKeyBtn.disabled = false;
+      }
+    } else {
+      savedInAccount = false;
+    }
+  }
+  refreshConnectionUi();
+  settings.close();
 }
 
 function openSettings(): void {
-  keyInput.value = store.getApiKey();
+  keyInput.value = currentApiKey;
   keyStatus.textContent = '';
+  refreshConnectionUi();
   settings.returnValue = '';
   settings.showModal();
   if (keyInput.value) void checkKey(true);

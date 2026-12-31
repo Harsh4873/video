@@ -20,7 +20,6 @@ export interface RecentEntry {
   createdAt: number;
 }
 
-const KEY = 'video.tamuApiKey';
 const MODEL = 'video.tamuModel';
 const RECENT = 'video.recent';
 const RESULT = (id: string) => `video.result.${id}`;
@@ -60,8 +59,6 @@ export function createStore(storage: StorageLike | null) {
   };
 
   return {
-    getApiKey: () => get(KEY) ?? '',
-    setApiKey: (key: string) => (key.trim() ? set(KEY, key.trim()) : (remove(KEY), true)),
     getModel: () => get(MODEL) ?? '',
     setModel: (model: string) => set(MODEL, model),
 

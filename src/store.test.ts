@@ -5,16 +5,11 @@ import { DEMO_EXPLAINER } from './demo.ts';
 
 const id = (n: number) => `video${String(n).padStart(6, '0')}`;
 
-test('api key and model round-trip, and a blank key clears it', () => {
+test('model choice round-trips in storage', () => {
   const storage = memoryStorage();
   const store = createStore(storage);
-  store.setApiKey('  abc  ');
   store.setModel('protected.Claude-Opus-5.6');
-  assert.equal(store.getApiKey(), 'abc');
   assert.equal(store.getModel(), 'protected.Claude-Opus-5.6');
-  store.setApiKey('');
-  assert.equal(store.getApiKey(), '');
-  assert.ok(!storage.data.has('video.tamuApiKey'));
 });
 
 test('results are saved, listed newest first and capped at 8', () => {
@@ -47,7 +42,7 @@ test('broken or missing storage never throws', () => {
     removeItem: () => { throw new Error('denied'); },
   };
   for (const store of [createStore(broken), createStore(null)]) {
-    assert.equal(store.getApiKey(), '');
+    assert.equal(store.getModel(), '');
     assert.deepEqual(store.recent(), []);
     store.saveResult({ videoId: id(1), model: 'm', createdAt: 1, explainer: DEMO_EXPLAINER });
     assert.equal(store.getResult(id(1)), null);

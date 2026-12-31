@@ -43,6 +43,10 @@
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog" class="settings-form">
         <h2 id="settings-title">TAMU AI key</h2>
+        <div class="sync-box">
+          <p id="sync-status" class="fine" role="status">Checking Google sync…</p>
+          <button id="sync-auth-btn" type="button" class="ghost">Sign in with Google</button>
+        </div>
         <p>
           Connect your personal TAMU AI key to summarize video transcripts here. It uses Opus 5.6 or 5.5 when your
           account has one.
@@ -53,8 +57,9 @@
         <label for="model-select">Model</label>
         <select id="model-select"></select>
         <p class="fine">
-          The key stays in this browser and is sent only to TAMU AI (<code>chat-api.tamu.ai</code>). Transcripts and
-          notes you submit are sent to TAMU AI.
+          While signed in with Google Sync, your key is saved to your Google account and shared with
+          <code>harsh.bet/research</code> across devices (using Firebase free-tier storage). Signed out, it stays in
+          this tab only. Transcripts and notes you submit are sent only to TAMU AI (<code>chat-api.tamu.ai</code>).
         </p>
         <p id="key-status" class="key-status" role="status"></p>
         <div class="dialog-actions">

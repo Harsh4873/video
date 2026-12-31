@@ -88,3 +88,18 @@ export function watchUrl(videoId: string): string {
 export function thumbnailUrl(videoId: string): string {
   return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 }
+
+/** Fetches the public video title via YouTube's CORS-friendly oEmbed endpoint as a fallback. */
+export async function fetchYouTubeTitle(videoId: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  try {
+    const res = await fetchImpl(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl(videoId))}&format=json`, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+    if (!res.ok) return '';
+    const data = (await res.json()) as { title?: unknown } | null;
+    return typeof data?.title === 'string' ? data.title.trim() : '';
+  } catch {
+    return '';
+  }
+}

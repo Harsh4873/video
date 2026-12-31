@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatTimestamp, parseStartSeconds, parseTimestamp, parseVideoId } from './youtube.ts';
+import { fetchYouTubeTitle, formatTimestamp, parseStartSeconds, parseTimestamp, parseVideoId } from './youtube.ts';
 
 const ID = 'aircAruvnKk';
 
@@ -55,4 +55,13 @@ test('formatTimestamp pads minutes and seconds', () => {
   assert.equal(formatTimestamp(75), '1:15');
   assert.equal(formatTimestamp(3725), '1:02:05');
   assert.equal(formatTimestamp(Number.NaN), '0:00');
+});
+
+test('fetchYouTubeTitle reads oEmbed title and degrades cleanly on error', async () => {
+  assert.equal(
+    await fetchYouTubeTitle(ID, async () => new Response(JSON.stringify({ title: '  Neural networks  ' }), { status: 200 })),
+    'Neural networks',
+  );
+  assert.equal(await fetchYouTubeTitle(ID, async () => new Response('', { status: 404 })), '');
+  assert.equal(await fetchYouTubeTitle(ID, async () => { throw new TypeError('offline'); }), '');
 });
