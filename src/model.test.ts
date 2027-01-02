@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterAt, normalizeExplainer, slug } from './model.ts';
+import { chapterAt, normalizeExplainer, parseImportedExplainer, slug } from './model.ts';
 
 const raw = {
   title: '  Neural nets  ',
@@ -105,4 +105,34 @@ test('chapterAt finds the containing chapter', () => {
 test('slug strips accents and symbols', () => {
   assert.equal(slug('Café au Lait!'), 'cafe-au-lait');
   assert.equal(slug('  --  '), '');
+});
+
+test('normalizeExplainer infers duration from chapters when missing', () => {
+  const e = normalizeExplainer({
+    title: 'No duration',
+    tldr: 'Short summary',
+    chapters: [{ start: 0, end: 185, title: 'Intro', summary: 'hi' }],
+  });
+  assert.equal(e.durationSeconds, 185);
+});
+
+test('parseImportedExplainer handles exported bundles and raw explainers', () => {
+  const wrapped = parseImportedExplainer({
+    videoId: 'aircAruvnKk',
+    model: 'test-model',
+    createdAt: 1700000000000,
+    explainer: raw,
+    moments: [{ time: '1:05', note: 'Important formula', createdAt: 1700000001000 }],
+  });
+  assert.equal(wrapped.videoId, 'aircAruvnKk');
+  assert.equal(wrapped.model, 'test-model');
+  assert.equal(wrapped.createdAt, 1700000000000);
+  assert.deepEqual(wrapped.moments, [{ time: 65, note: 'Important formula', createdAt: 1700000001000 }]);
+
+  const bare = parseImportedExplainer(raw, 'aircAruvnKk');
+  assert.equal(bare.videoId, 'aircAruvnKk');
+  assert.equal(bare.model, 'Imported JSON');
+  assert.deepEqual(bare.moments, []);
+
+  assert.throws(() => parseImportedExplainer('not-an-object'));
 });

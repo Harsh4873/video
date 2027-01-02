@@ -1,7 +1,9 @@
 import { h, s } from './dom.ts';
 import { layoutConcepts, neighbors } from './graph.ts';
 import type { Claim, ClaimKind, Explainer, RelationType } from './model.ts';
-import { formatTimestamp } from './youtube.ts';
+import type { SearchHit } from './search.ts';
+import type { SavedMoment } from './store.ts';
+import { formatDurationShort, formatTimestamp } from './youtube.ts';
 
 export type Seek = (seconds: number) => void;
 
@@ -81,7 +83,11 @@ export function renderOverview(e: Explainer, seek: Seek, goTo: (tab: string) => 
 
 const CODE_HINT = /[{};=<>]|\(\)|=>|\bdef\b|\bfunction\b|\bconst\b|\breturn\b|\bimport\b/;
 
-export function renderStoryboard(e: Explainer, seek: Seek): HTMLElement {
+export function renderStoryboard(
+  e: Explainer,
+  seek: Seek,
+  onCopyChapterLink?: (seconds: number, button: HTMLButtonElement) => void,
+): HTMLElement {
   return h(
     'section',
     { class: 'view storyboard' },
@@ -93,7 +99,19 @@ export function renderStoryboard(e: Explainer, seek: Seek): HTMLElement {
           'div',
           { class: 'board-rail' },
           timeButton(c.start, seek, 'big'),
-          h('span', { class: 'board-len' }, `${Math.max(1, Math.round((c.end - c.start) / 60))} min`),
+          h('span', { class: 'board-len' }, formatDurationShort(c.end - c.start)),
+          onCopyChapterLink
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'link chapter-copy',
+                  title: `Copy link to ${formatTimestamp(c.start)}`,
+                  onclick: (ev: Event) => onCopyChapterLink(c.start, ev.currentTarget as HTMLButtonElement),
+                },
+                'Copy link',
+              )
+            : null,
         ),
         h(
           'div',
@@ -191,8 +209,9 @@ export function renderMap(e: Explainer, seek: Seek, width: number): HTMLElement 
             { class: 'detail-links' },
             ...links.map((r) => {
               const other = byId.get(r.from === id ? r.to : r.from);
+              if (!other) return null;
               const phrase = r.from === id ? `${r.label} →` : `← ${r.label}`;
-              return h('li', {}, h('span', { class: `chip rel-${r.type}` }, phrase), h('button', { type: 'button', class: 'link', onclick: () => select(other?.id ?? null) }, other?.label ?? ''));
+              return h('li', {}, h('span', { class: `chip rel-${r.type}` }, phrase), h('button', { type: 'button', class: 'link', onclick: () => select(other.id) }, other.label));
             }),
           )
         : null,
@@ -206,7 +225,14 @@ export function renderMap(e: Explainer, seek: Seek, width: number): HTMLElement 
     const words = wrapLabel(c.label, 14);
     const node = s(
       'g',
-      { class: `node imp-${c.importance}`, 'data-id': c.id, tabindex: 0, role: 'button', 'aria-label': c.label, transform: `translate(${p.x} ${p.y})` },
+      {
+        class: `node imp-${c.importance}`,
+        'data-id': c.id,
+        tabindex: 0,
+        role: 'button',
+        'aria-label': `${c.label}, first mentioned at ${formatTimestamp(c.firstMention)}`,
+        transform: `translate(${p.x} ${p.y})`,
+      },
       s('circle', { r: p.r }),
       s('text', { 'text-anchor': 'middle', y: p.r + 16 }, ...words.map((wd, i) => s('tspan', { x: 0, dy: i === 0 ? 0 : 15 }, wd))),
     );
@@ -218,6 +244,8 @@ export function renderMap(e: Explainer, seek: Seek, width: number): HTMLElement 
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
         select(c.id);
+      } else if (ev.key === 'Escape') {
+        select(null);
       }
     });
     node.addEventListener('dblclick', () => seek(c.firstMention));
@@ -256,14 +284,24 @@ export function renderClaims(e: Explainer, seek: Seek): HTMLElement {
   const list = h('ol', { class: 'claim-list' }, ...e.claims.map((c) => claimRow(c, seek)));
   const filters = h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter claims' });
   const setFilter = (kind: string) => {
-    filters.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.kind === kind));
+    filters.querySelectorAll('button').forEach((b) => {
+      const on = b.dataset.kind === kind;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     list.querySelectorAll<HTMLLIElement>('li').forEach((li) => {
       li.hidden = kind !== 'all' && li.dataset.kind !== kind;
     });
   };
   filters.append(
-    h('button', { type: 'button', class: 'chip on', 'data-kind': 'all', onclick: () => setFilter('all') }, `All ${e.claims.length}`),
-    ...kinds.map((k) => h('button', { type: 'button', class: 'chip', 'data-kind': k, onclick: () => setFilter(k) }, `${KIND_LABEL[k]} ${e.claims.filter((c) => c.kind === k).length}`)),
+    h('button', { type: 'button', class: 'chip on', 'data-kind': 'all', 'aria-pressed': 'true', onclick: () => setFilter('all') }, `All ${e.claims.length}`),
+    ...kinds.map((k) =>
+      h(
+        'button',
+        { type: 'button', class: 'chip', 'data-kind': k, 'aria-pressed': 'false', onclick: () => setFilter(k) },
+        `${KIND_LABEL[k]} ${e.claims.filter((c) => c.kind === k).length}`,
+      ),
+    ),
   );
   return h('section', { class: 'view claims' }, h('p', { class: 'view-intro' }, 'Every claim links to the moment it is made, so you can check it yourself.'), filters, list);
 }
@@ -283,19 +321,110 @@ function claimRow(c: Claim, seek: Seek): HTMLLIElement {
   );
 }
 
+/* ---------- Search results ---------- */
+
+export function renderSearchResults(
+  hits: SearchHit[],
+  query: string,
+  seek: Seek,
+  goTo: (tab: string) => void,
+  onClear: () => void,
+): HTMLElement {
+  const header = h(
+    'div',
+    { class: 'search-head' },
+    h('p', { class: 'fine' }, `${hits.length} ${hits.length === 1 ? 'match' : 'matches'} for “${query.trim()}”`),
+    h('button', { type: 'button', class: 'link', onclick: onClear }, 'Clear search'),
+  );
+  if (!hits.length) {
+    return h(
+      'section',
+      { class: 'view search-view' },
+      header,
+      h('p', { class: 'empty-note' }, 'Nothing matched that search. Try a shorter word or check another phrase.'),
+    );
+  }
+  return h(
+    'section',
+    { class: 'view search-view' },
+    header,
+    h(
+      'ol',
+      { class: 'search-list' },
+      ...hits.map((hit) =>
+        h(
+          'li',
+          { class: 'search-hit' },
+          h(
+            'div',
+            { class: 'search-meta' },
+            hit.time !== null ? timeButton(hit.time, seek) : null,
+            h('span', { class: `kind kind-hit-${hit.kind}` }, hit.badge),
+          ),
+          h(
+            'div',
+            { class: 'search-body' },
+            hit.kind === 'chapter' && hit.chapterIndex !== undefined
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'glance-title',
+                    onclick: () => {
+                      onClear();
+                      goTo(`storyboard:${hit.chapterIndex}`);
+                    },
+                  },
+                  hit.title,
+                )
+              : h('strong', {}, hit.title),
+            hit.snippet ? h('p', {}, hit.snippet) : null,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /* ---------- Timeline strip under the player ---------- */
 
-export function renderTimeline(e: Explainer, seek: Seek): { el: HTMLElement; setTime: (t: number) => void } {
-  const duration = e.durationSeconds || Math.max(1, ...e.chapters.map((c) => c.end));
+export function renderTimeline(e: Explainer, seek: Seek, moments: SavedMoment[] = []): { el: HTMLElement; setTime: (t: number) => void } {
+  const duration = e.durationSeconds || Math.max(1, ...e.chapters.map((c) => c.end), ...moments.map((m) => m.time));
   const pct = (t: number) => `${Math.min(100, Math.max(0, (t / duration) * 100))}%`;
   const head = h('div', { class: 'playhead' });
   const segments = e.chapters.map((c, i) =>
     h(
       'button',
-      { type: 'button', class: `seg seg-${i % 6}`, style: `left:${pct(c.start)};width:${pct(c.end - c.start)}`, title: `${formatTimestamp(c.start)} ${c.title}`, 'aria-label': `${formatTimestamp(c.start)} ${c.title}`, onclick: () => seek(c.start) },
+      {
+        type: 'button',
+        class: `seg seg-${i % 6}`,
+        style: `left:${pct(c.start)};width:${pct(Math.max(0, c.end - c.start))}`,
+        title: `${formatTimestamp(c.start)} ${c.title}`,
+        'aria-label': `${formatTimestamp(c.start)} ${c.title}`,
+        onclick: () => seek(c.start),
+      },
     ),
   );
-  const ticks = e.claims.map((c) => h('button', { type: 'button', class: `tick kind-${c.kind}`, style: `left:${pct(c.time)}`, title: `${formatTimestamp(c.time)} ${c.text}`, 'aria-label': `Claim at ${formatTimestamp(c.time)}`, onclick: () => seek(c.time) }));
-  const el = h('div', { class: 'timeline' }, h('div', { class: 'ticks' }, ...ticks), h('div', { class: 'track' }, ...segments, head));
+  const ticks = e.claims.map((c) =>
+    h('button', {
+      type: 'button',
+      class: `tick kind-${c.kind}`,
+      style: `left:${pct(c.time)}`,
+      title: `${formatTimestamp(c.time)} ${c.text}`,
+      'aria-label': `Claim at ${formatTimestamp(c.time)}`,
+      onclick: () => seek(c.time),
+    }),
+  );
+  const pins = moments.map((m) =>
+    h('button', {
+      type: 'button',
+      class: 'tick tick-moment',
+      style: `left:${pct(m.time)}`,
+      title: `${formatTimestamp(m.time)} ${m.note || 'Saved moment'}`,
+      'aria-label': `Saved moment at ${formatTimestamp(m.time)}`,
+      onclick: () => seek(m.time),
+    }),
+  );
+  const el = h('div', { class: 'timeline' }, h('div', { class: 'ticks' }, ...ticks, ...pins), h('div', { class: 'track' }, ...segments, head));
   return { el, setTime: (t: number) => void (head.style.left = pct(t)) };
 }

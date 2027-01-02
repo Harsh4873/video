@@ -53,7 +53,59 @@ test('corrupt saved data is ignored', () => {
   const storage = memoryStorage();
   storage.setItem('video.recent', '{not json');
   storage.setItem(`video.result.${id(1)}`, '{"videoId":"other"}');
+  storage.setItem(`video.result.${id(2)}`, JSON.stringify({ videoId: id(2), explainer: { title: 'Broken' } }));
   const store = createStore(storage);
   assert.deepEqual(store.recent(), []);
   assert.equal(store.getResult(id(1)), null);
+  assert.equal(store.getResult(id(2)), null);
+});
+
+test('saveResult does not add a failed write to recent', () => {
+  const storage = memoryStorage();
+  const flaky = {
+    ...storage,
+    setItem: (k: string, v: string) => {
+      if (k.startsWith('video.result.')) throw new Error('quota');
+      storage.setItem(k, v);
+    },
+  };
+  const store = createStore(flaky);
+  const ok = store.saveResult({ videoId: id(1), model: 'm', createdAt: 1, explainer: DEMO_EXPLAINER });
+  assert.equal(ok, false);
+  assert.deepEqual(store.recent(), []);
+});
+
+test('saved moments support add, edit, delete, and survive forget but clear on removeVideo', () => {
+  const store = createStore(memoryStorage());
+  store.saveResult({ videoId: id(1), model: 'm', createdAt: 1, explainer: DEMO_EXPLAINER });
+  const added = store.addMoment(id(1), 120, '  Key formula  ', 10);
+  store.addMoment(id(1), 30, 'Intro note', 20);
+  const sorted = store.getMoments(id(1));
+  assert.deepEqual(sorted.map((m) => [m.time, m.note]), [
+    [30, 'Intro note'],
+    [120, 'Key formula'],
+  ]);
+
+  store.updateMoment(id(1), added[0].id, 'Updated note');
+  assert.equal(store.getMoments(id(1)).find((m) => m.id === added[0].id)?.note, 'Updated note');
+
+  store.forget(id(1));
+  assert.equal(store.getResult(id(1)), null);
+  assert.equal(store.getMoments(id(1)).length, 2);
+
+  store.removeMoment(id(1), added[0].id);
+  assert.equal(store.getMoments(id(1)).length, 1);
+
+  store.removeVideo(id(1));
+  assert.deepEqual(store.getMoments(id(1)), []);
+});
+
+test('clearAllResults removes cached explainers and recent list', () => {
+  const store = createStore(memoryStorage());
+  store.saveResult({ videoId: id(1), model: 'm', createdAt: 1, explainer: DEMO_EXPLAINER });
+  store.saveResult({ videoId: id(2), model: 'm', createdAt: 2, explainer: DEMO_EXPLAINER });
+  store.clearAllResults();
+  assert.deepEqual(store.recent(), []);
+  assert.equal(store.getResult(id(1)), null);
+  assert.equal(store.getResult(id(2)), null);
 });

@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --test src/youtube.test.ts src/model.test.ts src/tamu.test.ts src/graph.test.ts src/demo.test.ts src/store.test.ts src/owner-vault.test.ts src/credential-store.test.ts",
+    "test": "node --experimental-strip-types --no-warnings --test src/youtube.test.ts src/model.test.ts src/tamu.test.ts src/graph.test.ts src/demo.test.ts src/store.test.ts src/export.test.ts src/search.test.ts src/owner-vault.test.ts src/credential-store.test.ts",
     "preview": "vite preview"
   },
   "devDependencies": {

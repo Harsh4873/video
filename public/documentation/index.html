@@ -35,16 +35,19 @@ footer{margin-top:44px;padding-top:18px;padding-bottom:40px;border-top:1px solid
 <ul>
 <li>Connect your personal TAMU AI key from <a href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/">TAMU AI docs</a>. Press the gear and paste it once. The app picks Opus 5.6 or 5.5 automatically when your account has one.</li>
 <li>Sign in with Google to save the key to your Google account (shared with <code>harsh.bet/research</code> across devices using Firebase free-tier storage). Signed out, it stays in this tab only. Transcripts and notes you submit are sent only to <code>chat-api.tamu.ai</code>.</li>
-<li>No key yet? Open the sample from the first screen, or use <strong>Copy prompt</strong> to paste into <a href="https://tamu.ai/">TAMU Chat</a>.</li>
+<li>No key yet? Open the sample from the first screen, open a saved <code>.json</code> export, or use <strong>Copy prompt</strong> to paste into <a href="https://tamu.ai/">TAMU Chat</a>.</li>
 </ul>
 </section>
 <section id="what-you-get">
 <h2>What you get</h2>
 <ul>
 <li><strong>Summary</strong>: the point of the video, the key points, and its chapters.</li>
-<li><strong>Chapters</strong>: what each part says, plus any on-screen details mentioned in the transcript or your notes.</li>
+<li><strong>Chapters</strong>: what each part says, how long it lasts, copyable time links, and any on-screen details mentioned in the transcript or your notes.</li>
 <li><strong>Idea map</strong>: the main ideas in the order they come up, and how they connect.</li>
 <li><strong>Claims</strong>: numbers, facts, opinions and predictions. Press a time to hear it for yourself.</li>
+<li><strong>Search</strong>: search across summary, key points, chapters, ideas, claims, and saved moments with instant jump-to-time results.</li>
+<li><strong>Saved moments</strong>: pin the current second with an optional short note under the player. Pins appear on the timeline and stay saved in your browser.</li>
+<li><strong>Export</strong>: copy Markdown or <code>0:00 Title</code> YouTube chapters, or download <code>.md</code>, <code>.txt</code>, or <code>.json</code> files.</li>
 <li>Press any time to jump there in the video. <strong>Follow along</strong> keeps your place while it plays.</li>
 </ul>
 </section>
@@ -52,10 +55,12 @@ footer{margin-top:44px;padding-top:18px;padding-bottom:40px;border-top:1px solid
 <h2>Good to know</h2>
 <ul>
 <li>YouTube blocks browsers from downloading transcripts directly, and server proxies require a paid plan. Open the video on YouTube, expand the description, select <strong>Show transcript</strong>, copy it, and click <strong>Paste transcript</strong> (or drag a <code>.txt</code>, <code>.srt</code>, or <code>.vtt</code> file into the box).</li>
+<li>Before sending, Video shows the detected format (YouTube timestamps, SRT, WebVTT, or plain text), word count, timestamp range, and warns if a transcript goes over 120,000 characters.</li>
 <li>There is also a 1-click bookmarklet under <strong>1-click shortcut from YouTube</strong> that copies the open YouTube page’s transcript to your clipboard.</li>
-<li>Results are saved in your browser, so reopening a video is instant.</li>
+<li>Results and saved moments are saved in your browser, so reopening a video is instant. From the home screen you can filter recent videos, remove single items, clear all, or reopen any downloaded <code>.json</code> file without running AI again.</li>
+<li>Links with <code>?t=</code> or <code>#t=</code> start right at that second. Use <strong>Copy time link</strong> under the player or <strong>Copy link</strong> on a chapter to share an exact moment.</li>
 <li>The summary is written by AI and can be wrong. Check anything that matters against the video.</li>
-<li>Keys 1 to 4 switch between the four tabs.</li>
+<li>Shortcuts: keys <code>1</code> to <code>4</code> switch tabs, arrow keys move between focused tabs, <code>/</code> focuses search, and <code>Esc</code> clears search, closes the export menu, or clears a selected idea on the map.</li>
 </ul>
 </section>
 </main>

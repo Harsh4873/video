@@ -71,6 +71,7 @@ export function normalizeExplainer(input: unknown, knownDuration = 0): Explainer
   const clamp = (t: number) => (duration > 0 ? Math.min(Math.max(0, t), Math.max(0, duration - 1)) : Math.max(0, t));
 
   const chapters = normalizeChapters(asArray(input.chapters), clamp, duration);
+  const resolvedDuration = duration > 0 ? duration : Math.max(0, ...chapters.map((c) => c.end));
   const concepts = normalizeConcepts(asArray(input.concepts), clamp);
   const relations = normalizeRelations(asArray(input.relations), concepts);
   const claims = asArray(input.claims)
@@ -96,7 +97,7 @@ export function normalizeExplainer(input: unknown, knownDuration = 0): Explainer
     videoType: pick(input.videoType, VIDEO_TYPES, 'other'),
     tldr: str(input.tldr, 600),
     keyTakeaways,
-    durationSeconds: duration,
+    durationSeconds: resolvedDuration,
     chapters,
     concepts,
     relations,
@@ -107,6 +108,54 @@ export function normalizeExplainer(input: unknown, knownDuration = 0): Explainer
     throw new Error('The model returned an empty explainer.');
   }
   return result;
+}
+
+export interface ImportedMoment {
+  time: number;
+  note: string;
+  createdAt: number;
+}
+
+export interface ImportedExplainer {
+  videoId: string;
+  model: string;
+  createdAt: number;
+  explainer: Explainer;
+  moments: ImportedMoment[];
+}
+
+/**
+ * Validates either an exported JSON bundle ({ videoId, explainer, moments })
+ * or a plain Explainer JSON object.
+ */
+export function parseImportedExplainer(input: unknown, fallbackVideoId = ''): ImportedExplainer {
+  if (!isObject(input)) throw new Error('That file does not contain a JSON object.');
+  const envelope = isObject(input.explainer) ? input : null;
+  const rawExplainer = envelope ? envelope.explainer : input;
+  const explainer = normalizeExplainer(rawExplainer);
+  const rawVideoId = typeof envelope?.videoId === 'string' ? envelope.videoId.trim() : '';
+  const videoId = /^[A-Za-z0-9_-]{11}$/.test(rawVideoId) ? rawVideoId : fallbackVideoId;
+  const model = envelope && typeof envelope.model === 'string' && envelope.model.trim()
+    ? envelope.model.trim().slice(0, 120)
+    : 'Imported JSON';
+  const rawCreated = envelope?.createdAt ?? envelope?.exportedAt;
+  const parsedTime = typeof rawCreated === 'number'
+    ? rawCreated
+    : typeof rawCreated === 'string'
+      ? Date.parse(rawCreated)
+      : NaN;
+  const createdAt = Number.isFinite(parsedTime) && parsedTime > 0 ? parsedTime : Date.now();
+  const moments = envelope && Array.isArray(envelope.moments)
+    ? envelope.moments
+      .filter(isObject)
+      .map((m): ImportedMoment => ({
+        time: Math.max(0, toSeconds(m.time)),
+        note: str(m.note, 400),
+        createdAt: typeof m.createdAt === 'number' && Number.isFinite(m.createdAt) ? m.createdAt : createdAt,
+      }))
+      .slice(0, 50)
+    : [];
+  return { videoId, model, createdAt, explainer, moments };
 }
 
 function normalizeChapters(raw: unknown[], clamp: (t: number) => number, duration: number): Chapter[] {

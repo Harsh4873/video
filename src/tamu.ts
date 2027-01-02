@@ -98,24 +98,47 @@ export function handoffPrompt(input: PromptInput): string {
     input.playerTitle?.trim() ? `Title: ${input.playerTitle.trim()}` : '',
     durationSeconds > 0 ? `Length: ${formatTimestamp(durationSeconds)} (${durationSeconds} seconds)` : '',
     notes ? `Viewer notes (what is on screen):\n${notes}` : '',
+    parsed.truncated ? 'Note: This transcript was trimmed to fit the maximum input length; later parts of the video may be missing.' : '',
     parsed.text ? `Transcript:\n${parsed.text}` : 'Transcript: (paste the transcript here)',
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+};
+
 function decodeEntities(text: string): string {
   return text
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+    .replace(/&([a-z]+);/gi, (match, name: string) => NAMED_ENTITIES[name.toLowerCase()] ?? match)
+    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    })
+    .replace(/&#(\d+);/g, (match, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    });
 }
 
 function stripCueTags(text: string): string {
-  return decodeEntities(text.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+  const withoutTags = text
+    .replace(/<\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?>/g, '')
+    .replace(/<\/?(?:c|v|i|b|u|s|lang|ruby|rt|font)(?:\.[^>\s]+|\s+[^>]*)?>/gi, '');
+  return decodeEntities(withoutTags).replace(/\s+/g, ' ').trim();
 }
 
 function parseCueStart(line: string): number | null {
@@ -129,7 +152,7 @@ function parseStandaloneTime(line: string): number | null {
 }
 
 function parseInlineTime(line: string): { seconds: number; text: string } | null {
-  const match = /^\[?((?:\d{1,2}:)?\d{1,2}:\d{2})\]?(?:\s*[-–—:|]\s*|\s+)(.+)$/.exec(line);
+  const match = /^[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?(?:\s*[-–—:|]\s*|\s+)(.+)$/.exec(line);
   if (!match) return null;
   if (/^(?:a\.?m\.?|p\.?m\.?)\b/i.test(match[2].trim())) return null;
   const seconds = parseTimestamp(match[1]);
@@ -137,19 +160,42 @@ function parseInlineTime(line: string): { seconds: number; text: string } | null
   return { seconds, text: match[2].trim() };
 }
 
+export type TranscriptFormat = 'empty' | 'vtt' | 'srt' | 'youtube' | 'plain';
+
+export interface TranscriptStats {
+  text: string;
+  truncated: boolean;
+  format: TranscriptFormat;
+  words: number;
+  lines: number;
+  timestamps: number;
+  startSeconds: number | null;
+  endSeconds: number | null;
+  rawChars: number;
+  maxChars: number;
+}
+
 /**
- * Turns pasted YouTube transcripts, SRT files, WebVTT files, or plain text
- * into clean timestamped lines while stripping headers, tags, and duplicate
- * rolling caption lines.
+ * Parses pasted YouTube transcripts, SRT files, WebVTT files, or plain text
+ * and reports format and coverage details before sending to TAMU AI.
  */
-export function parseTranscript(raw: string, maxChars = MAX_TRANSCRIPT_CHARS): { text: string; truncated: boolean } {
+export function inspectTranscript(raw: string, maxChars = MAX_TRANSCRIPT_CHARS): TranscriptStats {
   const cleaned = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const rawLines = cleaned.split('\n');
   const out: string[] = [];
   let currentTime: number | null = null;
   let lastText = '';
   let skipBlock = false;
+  let isVtt = false;
   let isVttHeader = false;
+  let sawCue = false;
+  let sawNumericCue = false;
+  let sawStandaloneTime = false;
+  let seenContent = false;
+  let startSeconds: number | null = null;
+  let endSeconds: number | null = null;
+  let timestamps = 0;
+  let words = 0;
 
   for (let i = 0; i < rawLines.length; i++) {
     const trimmed = rawLines[i].trim();
@@ -158,26 +204,39 @@ export function parseTranscript(raw: string, maxChars = MAX_TRANSCRIPT_CHARS): {
       isVttHeader = false;
       continue;
     }
-    if (skipBlock || isVttHeader) continue;
-    if (i === 0 && /^WEBVTT\b/i.test(trimmed)) {
-      isVttHeader = true;
-      continue;
-    }
-    if (/^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(trimmed)) {
-      skipBlock = true;
-      continue;
+    if (!seenContent) {
+      seenContent = true;
+      if (/^WEBVTT\b/i.test(trimmed)) {
+        isVtt = true;
+        isVttHeader = true;
+        continue;
+      }
     }
     const cueStart = parseCueStart(trimmed);
     if (cueStart !== null) {
+      isVttHeader = false;
+      skipBlock = false;
+      sawCue = true;
       currentTime = cueStart;
       continue;
     }
-    if (/^\d+$/.test(trimmed)) {
-      const next = rawLines[i + 1]?.trim() ?? '';
-      if (parseCueStart(next) !== null) continue;
+    if (skipBlock || isVttHeader) continue;
+    if (isVtt && /^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(trimmed)) {
+      skipBlock = true;
+      continue;
+    }
+    const next = rawLines[i + 1]?.trim() ?? '';
+    const prevBlank = i === 0 || !rawLines[i - 1].trim();
+    if (parseCueStart(next) !== null) {
+      if (/^\d+$/.test(trimmed)) {
+        sawNumericCue = true;
+        continue;
+      }
+      if (isVtt || prevBlank) continue;
     }
     const standalone = parseStandaloneTime(trimmed);
     if (standalone !== null) {
+      sawStandaloneTime = true;
       currentTime = standalone;
       continue;
     }
@@ -188,11 +247,31 @@ export function parseTranscript(raw: string, maxChars = MAX_TRANSCRIPT_CHARS): {
     const text = stripCueTags(inline ? inline.text : trimmed);
     if (!text || text === lastText) continue;
     lastText = text;
+    words += text.split(/\s+/).filter(Boolean).length;
+    if (lineTime !== null) {
+      timestamps += 1;
+      if (startSeconds === null || lineTime < startSeconds) startSeconds = lineTime;
+      if (endSeconds === null || lineTime > endSeconds) endSeconds = lineTime;
+    }
     out.push(lineTime !== null ? `[${formatTimestamp(lineTime)}] ${text}` : text);
   }
 
-  if (!out.length) return { text: '', truncated: false };
   const limit = Math.max(1, maxChars);
+  if (!out.length) {
+    return {
+      text: '',
+      truncated: false,
+      format: 'empty',
+      words: 0,
+      lines: 0,
+      timestamps: 0,
+      startSeconds: null,
+      endSeconds: null,
+      rawChars: cleaned.length,
+      maxChars: limit,
+    };
+  }
+
   let total = 0;
   const kept: string[] = [];
   let truncated = false;
@@ -205,10 +284,42 @@ export function parseTranscript(raw: string, maxChars = MAX_TRANSCRIPT_CHARS): {
     kept.push(line);
     total += cost;
   }
+  const text = kept.length ? kept.join('\n') : out[0].slice(0, limit).trimEnd();
   if (!kept.length) {
-    return { text: out[0].slice(0, limit).trimEnd(), truncated: out[0].length > limit || out.length > 1 };
+    truncated = out[0].length > limit || out.length > 1;
   }
-  return { text: kept.join('\n'), truncated };
+  const format: TranscriptFormat = isVtt
+    ? 'vtt'
+    : sawCue && (sawNumericCue || cleaned.includes(','))
+      ? 'srt'
+      : sawCue
+        ? 'vtt'
+        : sawStandaloneTime || timestamps > 0
+          ? 'youtube'
+          : 'plain';
+
+  return {
+    text,
+    truncated,
+    format,
+    words,
+    lines: out.length,
+    timestamps,
+    startSeconds,
+    endSeconds,
+    rawChars: cleaned.length,
+    maxChars: limit,
+  };
+}
+
+/**
+ * Turns pasted YouTube transcripts, SRT files, WebVTT files, or plain text
+ * into clean timestamped lines while stripping headers, tags, and duplicate
+ * rolling caption lines.
+ */
+export function parseTranscript(raw: string, maxChars = MAX_TRANSCRIPT_CHARS): { text: string; truncated: boolean } {
+  const { text, truncated } = inspectTranscript(raw, maxChars);
+  return { text, truncated };
 }
 
 function modelRank(id: string): [number, number, number, number] {
@@ -238,6 +349,7 @@ function compareModelIds(a: string, b: string): number {
  * available Opus version, and otherwise preserving the account's first chat model.
  */
 export function selectPreferredModel(available: string[]): string {
+  if (!available.length) return '';
   return available.reduce((best, id) => (compareModelIds(id, best) < 0 ? id : best), available[0]);
 }
 

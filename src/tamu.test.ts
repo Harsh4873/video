@@ -4,6 +4,7 @@ import {
   analyzeVideo,
   explainHttpError,
   handoffPrompt,
+  inspectTranscript,
   listModels,
   parseAnswer,
   parseTranscript,
@@ -63,6 +64,33 @@ test('parseTranscript handles YouTube paste, SRT, VTT, inline times, and truncat
   const capped = parseTranscript('First line here\nSecond line here\nThird line here', 32);
   assert.equal(capped.truncated, true);
   assert.equal(capped.text, 'First line here\nSecond line here');
+});
+
+test('parseTranscript preserves plain NOTE lines, code comparisons, numeric entities, and named VTT cue ids', () => {
+  const plain = parseTranscript('NOTE to self: keep this line\nSTYLE matters too\nif x < 5 and y > 2 then return');
+  assert.equal(plain.text, 'NOTE to self: keep this line\nSTYLE matters too\nif x < 5 and y > 2 then return');
+
+  const vtt = parseTranscript('\n\nWEBVTT\n\nNOTE comment block\nignore me\n\ncue-intro\n00:00:01.000 --> 00:00:04.000\n<c>Don&#x27;t</c> skip <00:00:02.000>this &#8212; x < 5 and y > 2');
+  assert.equal(vtt.text, "[0:01] Don't skip this — x < 5 and y > 2");
+
+  const parens = parseTranscript('(01:05) Parenthesized time');
+  assert.equal(parens.text, '[1:05] Parenthesized time');
+});
+
+test('inspectTranscript reports format, word count, and timestamp span', () => {
+  const srt = inspectTranscript('1\n00:00:05,000 --> 00:00:08,000\nHello world\n\n2\n00:02:10,000 --> 00:02:14,000\nWrapping up');
+  assert.equal(srt.format, 'srt');
+  assert.equal(srt.words, 4);
+  assert.equal(srt.timestamps, 2);
+  assert.equal(srt.startSeconds, 5);
+  assert.equal(srt.endSeconds, 130);
+
+  const plain = inspectTranscript('Just plain text without any markers.');
+  assert.equal(plain.format, 'plain');
+  assert.equal(plain.timestamps, 0);
+  assert.equal(plain.startSeconds, null);
+
+  assert.equal(inspectTranscript('   ').format, 'empty');
 });
 
 test('listModels filters non-chat entries, deduplicates, and puts Opus 5.6 / 5.5 first', async () => {
@@ -191,4 +219,8 @@ test('handoffPrompt includes transcript, metadata, notes, and instructions', () 
   assert.match(prompt, /\[0:10\] Main point/);
   assert.match(prompt, /Diagram on screen/);
   assert.match(prompt, /Leave onScreen empty/);
+});
+
+test('selectPreferredModel handles empty arrays safely', () => {
+  assert.equal(selectPreferredModel([]), '');
 });
